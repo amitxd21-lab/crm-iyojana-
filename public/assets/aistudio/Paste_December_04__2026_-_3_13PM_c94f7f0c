@@ -1,0 +1,1356 @@
+iYojana CRM — Final Implementation Master Prompt
+
+1. Role and objective
+
+Act as a senior full-stack engineer, AI agent architect, enterprise CRM developer, database engineer, financial-services business analyst, cybersecurity specialist and UI/UX designer.
+
+Upgrade our existing iYojana CRM into a fully functional, secure, intelligent and maintainable financial-services operations platform.
+
+Implementation deadline: Saturday, 5 December 2026.
+
+The immediate priority is real-world Lead Management, supported by an integrated AI Operations Agent and connected Client Management.
+
+The application will initially serve three employees through a single shared website and centralized database.
+
+Keep everything clean, simple, professional and easy for nontechnical employees.
+
+Do not rebuild the existing application unnecessarily. Preserve all previous working features and improve them incrementally.
+
+2. Existing project and research resources
+
+Existing CRM:
+https://iyojana-crmdemo.ai.studio/
+
+Official company website:
+https://www.iyojana.com/
+
+Existing repository reference:
+https://github.com/Tobi212006/iyojana-crm-preview
+
+Study the company website, existing application and relevant open-source repositories before implementing changes.
+
+CRM architecture
+
+- https://github.com/twentyhq/twenty
+- https://github.com/frappe/crm
+- https://github.com/SuiteCRM/SuiteCRM
+
+AI agent architecture
+
+- https://github.com/langchain-ai/langgraph
+- https://github.com/google/adk-python
+- https://github.com/microsoft/semantic-kernel
+
+Free local AI
+
+- https://github.com/ollama/ollama
+- https://github.com/ggml-org/llama.cpp
+
+OCR and digital scanning
+
+- https://github.com/naptha/tesseract.js
+- https://github.com/PaddlePaddle/PaddleOCR
+
+Engineering methodology
+
+- https://github.com/gsd-build/get-shit-done
+- https://github.com/multica-ai/andrej-karpathy-skills
+
+Verify repository availability, licenses, compatibility and commercial-use permissions.
+
+Do not blindly combine repositories. Selectively adapt useful architecture, workflows, UI patterns and development practices.
+
+Follow the principles of simplicity, surgical changes, goal-driven execution, testing and maintainability.
+
+3. Company and business philosophy
+
+The CRM is being developed for iYojana, a financial-services and financial-planning organization.
+
+Follow its philosophy:
+
+Plan → Execute → Review.
+
+Support the complete client lifecycle:
+
+Networking → Lead Generation → Consultation → Financial Planning → Client Registration → KYC → Account Opening → Approved Basket Implementation → Client Servicing → Continuous Engagement.
+
+Always use the term Client instead of Customer.
+
+Follow Indian conventions:
+
+- INR currency.
+- Indian numbering system.
+- DD/MM/YYYY date format.
+- Asia/Kolkata time zone.
+- Indian financial-year reporting.
+
+4. Free hosting and shared employee access
+
+The application will be developed on my personal computer and deployed for actual office use.
+
+The primary deployment should be a shared, securely hosted website that all three employees can access through their browsers.
+
+Initial accounts:
+
+- Owner/Admin: Supriya Kubal.
+- Employee 1: Details to be configured.
+- Employee 2: Details to be configured.
+
+All employees must access the same centralized database according to their permissions.
+
+Do not require separate installations or databases on every computer.
+
+Target:
+
+- ₹0 mandatory software licensing.
+- ₹0 mandatory hosting fees.
+- ₹0 mandatory monthly subscriptions.
+- ₹0 mandatory AI API expenditure.
+
+Evaluate commercially permitted free-tier infrastructure such as:
+
+- Cloudflare Pages and Workers.
+- Supabase.
+- Firebase.
+
+Verify actual current quotas, privacy terms, commercial-use permissions, database limits and deployment compatibility.
+
+Choose the simplest reliable combination.
+
+Provide local office hosting as an alternative if free cloud hosting is unsuitable.
+
+Do not claim that external services are permanently free or unlimited.
+
+5. Technology architecture
+
+Preserve the existing technology stack where possible.
+
+Preferred technologies:
+
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- shadcn/ui.
+- Lucide icons.
+- Recharts.
+- PostgreSQL or an appropriate existing database.
+- Secure authentication.
+- Server-side business logic.
+- Optional local AI through Ollama.
+- Local OCR through Tesseract.js.
+
+Keep infrastructure simple and lightweight.
+
+Do not use LocalStorage as the primary database for real company records.
+
+Implement database migrations, secure environment variables, proper relationships and persistent storage.
+
+6. Central AI Operations Agent
+
+The main innovation of this CRM must be an intelligent operational AI agent named iYojana AI Agent.
+
+It must not be an isolated chatbot.
+
+Integrate the agent into the complete CRM workflow.
+
+The AI should understand:
+
+- Leads.
+- Clients.
+- Employees.
+- Tasks.
+- Follow-ups.
+- Meetings.
+- Financial product interests.
+- Partner onboarding.
+- KYC requirements.
+- Account-opening progress.
+- Approved basket records.
+- Documentation requirements.
+- Continuous client engagement.
+
+Provide a collapsible AI sidebar accessible throughout the application.
+
+The agent should provide contextual assistance based on the currently opened record.
+
+7. AI capabilities
+
+Support natural-language commands such as:
+
+- Show my pending tasks today.
+- Which leads have not been contacted?
+- Show all pending LIC enquiries.
+- Which clients have incomplete KYC?
+- Find leads without scheduled follow-ups.
+- Prepare a professional WhatsApp follow-up.
+- Show pending partner registrations.
+- Which clients are waiting for account activation?
+- Which approved baskets are awaiting implementation confirmation?
+- Prepare tomorrow's work schedule.
+- Summarize today's employee activities.
+- Identify potential duplicate leads.
+- Show clients due for financial reviews.
+- Prepare a management report.
+
+The agent must retrieve actual authorized database records and return actionable results.
+
+Provide direct links to relevant leads, clients and tasks.
+
+8. AI workflow automation
+
+Build the agent around three operational levels:
+
+Read
+
+Retrieve and summarize authorized CRM information.
+
+Prepare
+
+Draft messages, tasks, reports, forms and proposed record changes.
+
+Execute
+
+Perform validated and authorized CRM actions after appropriate employee confirmation.
+
+The AI should identify missing steps, incomplete records, overdue tasks and potential workflow problems.
+
+Require human approval before external communications, sensitive updates, bulk operations, client conversion, partner submissions and data exports.
+
+The AI must never independently approve KYC, choose investments for clients, allocate client funds or execute financial transactions.
+
+Use validated backend tools rather than unrestricted database access.
+
+Maintain an audit history of AI actions.
+
+9. Free AI model architecture
+
+Implement provider-independent AI architecture.
+
+Support:
+
+- Optional Ollama local language models.
+- Optional authorized Gemini integration.
+- Rule-based workflow intelligence.
+- Template-based communication assistance.
+- Database-driven operational summaries.
+
+Evaluate lightweight commercially permitted models such as suitable Qwen or Gemma variants.
+
+Choose models according to actual computer specifications.
+
+Do not make external AI APIs compulsory.
+
+The application must continue operating if AI services are unavailable.
+
+Rule-based fallback must support overdue reminders, missing-field detection, task suggestions, duplicate warnings and workflow guidance.
+
+Never transmit confidential financial information to unapproved AI services.
+
+10. Lead Master
+
+Build a fully functional Lead Master.
+
+Fields:
+
+- Unique Lead ID.
+- First name.
+- Last name.
+- Primary mobile number.
+- Alternative mobile number.
+- Email address.
+- Company.
+- Designation.
+- City.
+- Date of enquiry.
+- Lead source.
+- Referral details.
+- Assigned employee.
+- Lead owner.
+- Lead type.
+- Priority.
+- Status.
+- Financial segment.
+- Relationship category.
+- Interested products.
+- Financial requirements.
+- Financial goals.
+- Expected investment amount.
+- Expected business value.
+- Last contacted date.
+- Next follow-up.
+- Preferred communication channel.
+- Communication consent.
+- Notes.
+
+Support add, edit, search, filter, sort, archive, restore, duplicate detection, bulk assignment and authorized exports.
+
+Keep initial lead creation simple. Additional information can be collected progressively.
+
+11. Lead classification
+
+Relationship categories:
+
+- New.
+- Existing.
+
+Financial classifications:
+
+- Retail.
+- HNI.
+- Ultra HNI.
+- Unclassified.
+
+Keep these classifications separate.
+
+Allow management to configure approved thresholds and categories.
+
+Do not automatically infer financial classifications without verified information.
+
+12. Lead sources
+
+Support configurable lead sources:
+
+- Website.
+- Client referral.
+- Employee referral.
+- Personal networking.
+- Visiting card.
+- Walk-in.
+- Telephone.
+- WhatsApp.
+- Email.
+- Social media.
+- Business event.
+- Existing relationship.
+- Other.
+
+Track source-wise conversion and performance.
+
+13. Lead funnel
+
+Implement a complete lead pipeline with table and Kanban views.
+
+Stages:
+
+New Lead → Contact Attempted → Connected → KYC Discussion → Meeting Scheduled → Meeting Completed → Follow-up → Account Opening In Progress → Converted to Client.
+
+Additional outcomes:
+
+- Not Interested.
+- Unqualified.
+- On Hold.
+- Lost.
+- Duplicate.
+
+Provide drag-and-drop functionality, employee filters, product filters, lead ageing, stage duration, priority indicators and expected investment summaries.
+
+Maintain complete stage-change history.
+
+Require reasons for lost or unqualified leads.
+
+Allow KYC, meetings and account opening to progress independently where appropriate.
+
+14. Lead 360° profile
+
+Every lead should have a complete profile containing:
+
+- Contact information.
+- Product interests.
+- Financial requirements.
+- Expected investment.
+- Financial goals.
+- Assigned employee.
+- Pipeline status.
+- Activity timeline.
+- Meetings.
+- Tasks.
+- Follow-ups.
+- KYC progress.
+- Account-opening progress.
+- Notes.
+- Audit history.
+- AI-suggested next actions.
+
+Provide functional quick actions:
+
+- Call.
+- WhatsApp.
+- Email.
+- Record activity.
+- Add note.
+- Schedule meeting.
+- Create follow-up.
+- Reassign lead.
+- Update status.
+- Convert to Client.
+
+Opening a communication application must not automatically mark an interaction as completed.
+
+15. Connected Client Master
+
+Connect Lead Master and Client Master through proper relational architecture.
+
+When a lead converts:
+
+- Create or link the appropriate client record.
+- Preserve original Lead ID.
+- Preserve communication history.
+- Preserve pending tasks.
+- Preserve assigned employee.
+- Preserve product interests.
+- Preserve financial goals.
+- Preserve onboarding history.
+- Record conversion date.
+- Prevent duplicate client creation.
+
+Do not require employees to enter the same information twice.
+
+16. Client 360° profile
+
+Include:
+
+- Client ID.
+- Personal information.
+- Contact information.
+- Occupation.
+- Relationship manager.
+- Client classification.
+- Family information.
+- Nominees.
+- Financial goals.
+- Partner accounts.
+- KYC status.
+- Account-opening status.
+- Product relationships.
+- Approved basket records.
+- Investment records.
+- Portfolio information.
+- Communication history.
+- Meetings.
+- Tasks.
+- Service requests.
+- Review schedules.
+- Audit history.
+
+Client categories:
+
+- New.
+- Active.
+- Existing.
+- Inactive.
+- High Priority.
+- Review Due.
+
+Collect sensitive information only when necessary and authorized.
+
+17. Family and nominee management
+
+Marital status:
+
+- Married.
+- Unmarried.
+
+Implement conditional fields.
+
+Do not require spouse information for unmarried clients.
+
+Support configurable family relationships:
+
+- Father.
+- Mother.
+- Spouse.
+- Son.
+- Daughter.
+- Other.
+
+Nominee details:
+
+- Name.
+- Relationship.
+- Date of birth where required.
+- Allocation percentage.
+- Guardian details where applicable.
+- Contact information where necessary.
+
+Support multiple nominees according to verified product-specific requirements.
+
+18. Financial goal management
+
+Support:
+
+- Retirement.
+- House purchase.
+- Vehicle purchase.
+- Education.
+- Emergency planning.
+- Insurance protection.
+- Wealth creation.
+- Other goals.
+
+Record target amount, target date, current progress, assigned advisor, review date and notes.
+
+Keep administrative goal tracking separate from unauthorized investment recommendations.
+
+19. Partner Master
+
+Create a configurable external Partner Master.
+
+Research the platform referred to by management as Quantrimian.com.
+
+Verify its correct official name, official website, available documentation and actual operational process.
+
+Study:
+
+- Partner onboarding.
+- Client registration.
+- KYC.
+- Account activation.
+- Basket selection records.
+- Implementation confirmations.
+- Client servicing.
+- Available official APIs.
+
+Partner fields:
+
+- Partner ID.
+- Official name.
+- Website.
+- Authorized portal.
+- Product categories.
+- Responsible employee.
+- Onboarding requirements.
+- Integration mode.
+- Support information.
+- Notes.
+
+Integration modes:
+
+- Manual workflow.
+- Authorized portal link.
+- Approved file import.
+- Official API.
+
+Never assume an external API exists.
+
+Do not implement unauthorized scraping or portal automation.
+
+20. Connected partner onboarding
+
+Create a guided workflow:
+
+1. Qualified lead.
+2. Client creation.
+3. Partner selection.
+4. Client consent.
+5. Registration preparation.
+6. Registration submission.
+7. KYC documentation.
+8. KYC verification.
+9. Account activation.
+10. Approved basket recording.
+11. Implementation confirmation.
+12. Continuous client servicing.
+
+Each stage should display:
+
+- Current status.
+- Responsible employee.
+- Pending requirements.
+- Completion progress.
+- Next action.
+- Due date.
+- Provider reference.
+- Source of confirmation.
+
+The AI agent should guide employees toward the next incomplete step.
+
+If official integration is unavailable, implement a functional manual workflow.
+
+Never simulate successful external registrations or transactions.
+
+21. KYC tracking
+
+Statuses:
+
+- Not Started.
+- Documents Requested.
+- Documents Received.
+- Under Review.
+- Additional Information Required.
+- Verified.
+- Rejected.
+- Expired or Reverification Required.
+
+Provide configurable provider-specific checklists.
+
+The AI should detect missing documentation and prepare follow-up drafts.
+
+Only authorized employees or confirmed provider responses may establish verification status.
+
+Do not automate signatures, OTP entry or identity-verification declarations.
+
+22. Account-opening tracking
+
+Statuses:
+
+- Not Initiated.
+- Application Started.
+- Documents Pending.
+- Submitted.
+- Under Processing.
+- Additional Information Required.
+- Opened.
+- Rejected.
+- Cancelled.
+
+Record partner, product, application reference, responsible employee, relevant dates and remarks.
+
+23. Basket tracking
+
+Create administrative basket tracking connected to clients and partners.
+
+Fields:
+
+- Basket ID.
+- Client ID.
+- Partner ID.
+- Basket name.
+- Product category.
+- Approval reference.
+- Expected amount.
+- Confirmed investment amount.
+- Registration date.
+- Implementation status.
+- Assigned employee.
+- Provider reference.
+- Review date.
+- Notes.
+
+Statuses:
+
+- Discussion Pending.
+- Under Review.
+- Approval Pending.
+- Approved.
+- Implementation Pending.
+- Provider Confirmation Pending.
+- Active.
+- Closed.
+
+Only track investment decisions approved through authorized processes.
+
+Do not allow the CRM agent to independently choose or execute investments.
+
+24. Product Master
+
+Support configurable categories:
+
+- Mutual Funds.
+- SIP.
+- LIC.
+- Life Insurance.
+- Health Insurance.
+- PMS.
+- AIF.
+- SIF.
+- Bonds.
+- Financial Planning.
+- Retirement Planning.
+- Estate Planning.
+- Contingency Planning.
+- Other.
+
+Link products to partners, documentation requirements and onboarding workflows.
+
+Allow multiple product interests per lead and client.
+
+25. Smart Documentation Master
+
+Create product-specific documentation checklists.
+
+Research official financial institution websites and provider documentation.
+
+For LIC, investigate applicable proposal forms, including Form 300, and verify current requirements.
+
+Potential checklist items:
+
+- Proposal form.
+- Identity proof.
+- Address proof.
+- Age proof.
+- PAN or applicable alternative.
+- Photograph.
+- Bank details.
+- Income proof where required.
+- Nominee information.
+- Health declarations.
+- Medical assessment where applicable.
+- Premium confirmation.
+- Underwriting.
+- Policy issuance.
+
+Treat these as configurable examples until officially verified.
+
+Every checklist template should include official source references, applicable products, conditional requirements and version history.
+
+Management must be able to update requirements without changing source code.
+
+26. Digital document scanner
+
+Preserve the digital scanning feature.
+
+Support:
+
+- Mobile camera.
+- Image upload.
+- PDF upload.
+- Local OCR.
+- Document classification.
+- Image-quality checking.
+- Missing-field detection.
+- Extracted-data preview.
+- Human verification.
+- Checklist integration.
+- Form preparation assistance.
+
+Allow verified insurance forms to be completed and exported as PDFs where technically appropriate.
+
+Do not automatically treat OCR output as verified information.
+
+Store sensitive documents only after appropriate security controls and management approval.
+
+27. Separate Smart Contacts and Visiting Card Scanner
+
+Create a separate module from Lead Master.
+
+Support:
+
+- Physical visiting card scanning.
+- Digital visiting card scanning.
+- QR code scanning.
+- OCR extraction.
+- Name.
+- Company.
+- Designation.
+- Mobile number.
+- Email.
+- Website.
+- Address.
+- Duplicate detection.
+- Contact directory.
+- Employee review.
+- Interaction history.
+- Call.
+- WhatsApp.
+- Email.
+- vCard export.
+- Explicit Convert to Lead action.
+
+Do not automatically convert every contact into a lead.
+
+Do not impose unapproved contact classifications.
+
+Allow management to configure tags.
+
+28. Tasks and follow-ups
+
+Implement complete task management.
+
+Fields:
+
+- Task ID.
+- Related lead or client.
+- Related partner workflow.
+- Task title.
+- Description.
+- Activity type.
+- Assigned employee.
+- Created by.
+- Due date.
+- Due time.
+- Priority.
+- Status.
+- Outcome.
+- Completion date.
+- Next action.
+
+Statuses:
+
+- Pending.
+- In Progress.
+- Completed.
+- Rescheduled.
+- Cancelled.
+
+Automatically calculate overdue status.
+
+Support completion, reassignment, rescheduling and task history.
+
+The AI agent should identify missing next actions and suggest tasks.
+
+29. Communication history
+
+Support:
+
+- Phone calls.
+- WhatsApp.
+- Email.
+- Office meetings.
+- Client meetings.
+- Video meetings.
+- KYC discussions.
+- Document collection.
+- Account-opening follow-ups.
+- Financial planning discussions.
+- Investment reviews.
+- Client servicing.
+- Internal tasks.
+
+Record employee, date, time, discussion summary, outcome and next action.
+
+Maintain a complete chronological timeline.
+
+30. Employee daily command centre
+
+The dashboard must answer:
+
+What work do I need to complete today?
+
+Display:
+
+- Today's follow-ups.
+- Tomorrow's follow-ups.
+- Overdue tasks.
+- Newly assigned leads.
+- Leads awaiting first contact.
+- Upcoming meetings.
+- Pending registrations.
+- Pending KYC.
+- Pending account openings.
+- Pending basket confirmations.
+- Clients due for reviews.
+- Leads without a next action.
+
+Add an AI Daily Briefing based on actual authorized records.
+
+Every dashboard item must be clickable and actionable.
+
+31. Continuous client engagement
+
+Support long-term client servicing through:
+
+- Financial review reminders.
+- Birthday reminders.
+- Anniversary reminders.
+- Policy renewal reminders.
+- Investment review reminders.
+- Financial goal reviews.
+- Pending service requests.
+- Inactive client follow-ups.
+- Existing client business opportunities.
+
+Respect communication preferences and consent.
+
+Prepare communication drafts for employee approval.
+
+Do not automatically send unsolicited promotional messages.
+
+32. Calendar and reminders
+
+Implement:
+
+- Daily calendar.
+- Weekly calendar.
+- Monthly calendar.
+- Meetings.
+- Follow-ups.
+- Employee schedules.
+- Client reviews.
+- Reminder notifications.
+
+Provide ICS calendar export.
+
+Support optional authorized Google Calendar integration.
+
+Do not simulate successful synchronization.
+
+Document any limitations of the reminder scheduler.
+
+33. Excel and CSV migration
+
+This is a critical Saturday requirement.
+
+Build a fully functional import wizard:
+
+1. Upload Excel or CSV.
+2. Select worksheet.
+3. Identify headers.
+4. Preview records.
+5. Map spreadsheet columns.
+6. Validate fields.
+7. Normalize phone numbers.
+8. Normalize dates.
+9. Detect duplicates.
+10. Review missing information.
+11. Confirm import.
+12. Generate import summary.
+
+Provide:
+
+- Downloadable import template.
+- AI-assisted column mapping.
+- Dry-run validation.
+- Import history.
+- Batch processing.
+- Error report export.
+- Duplicate review.
+- Skip existing records.
+- Update existing records with confirmation.
+- Authorized rollback where safe.
+
+Never silently overwrite existing information.
+
+Do not merge people solely because their names match.
+
+Test using synthetic data before importing actual company records.
+
+34. Investment and AUM management
+
+Clearly distinguish:
+
+- Lead expected investment.
+- Client confirmed invested amount.
+- Current portfolio value.
+- Assets under management.
+- Investment gain or loss.
+- Company revenue.
+
+Support negative gain or loss values where appropriate.
+
+Record the source and date of financial information.
+
+Never fabricate returns or portfolio values.
+
+35. Employee management and permissions
+
+Initially support three individual user accounts.
+
+Keep access management simple.
+
+Owner/Admin
+
+- Authorized access to company records.
+- Employee management.
+- Lead assignment.
+- Client assignment.
+- Reports.
+- Configuration.
+- Audit logs.
+- Backup management.
+
+Employees
+
+- Authorized lead management.
+- Client servicing.
+- Tasks.
+- Follow-ups.
+- Activities.
+- Partner onboarding.
+- Permitted reports.
+
+Provide configurable shared access where management approves it.
+
+Enforce permissions at the backend and database level.
+
+The AI must inherit the authenticated employee's permissions.
+
+Support future employee expansion.
+
+36. Management dashboard
+
+Display genuine database-derived metrics:
+
+- Total leads.
+- New leads.
+- Active leads.
+- Converted leads.
+- Lost leads.
+- Conversion rate.
+- Expected investment pipeline.
+- Confirmed investments.
+- Employee performance.
+- Lead source performance.
+- Product interest distribution.
+- Today's follow-ups.
+- Overdue tasks.
+- Partner onboarding progress.
+- Pending KYC.
+- Account-opening progress.
+- Client review completion.
+
+Provide filters and clickable drill-down reports.
+
+Never display fabricated business statistics.
+
+37. Revenue and business goals
+
+Preserve future functionality for:
+
+- Monthly targets.
+- Quarterly targets.
+- Annual targets.
+- Employee KPIs.
+- Lead conversion targets.
+- Client acquisition.
+- Client retention.
+- Existing client business growth.
+- Advisory fees.
+- Planning fees.
+- Insurance revenue.
+- Mutual fund distribution revenue.
+- Service fees.
+- Target versus actual reporting.
+
+Keep company revenue separate from client investments and AUM.
+
+38. Reports and exports
+
+Support:
+
+- Lead Master.
+- Employee-wise leads.
+- Lead source performance.
+- Product-wise leads.
+- Follow-up completion.
+- Overdue tasks.
+- Lead conversion.
+- Lead ageing.
+- KYC progress.
+- Account-opening progress.
+- Partner onboarding.
+- Expected investment pipeline.
+
+Provide authorized Excel and CSV exports.
+
+Restrict sensitive exports according to employee permissions.
+
+39. Database architecture
+
+Use appropriate relational entities:
+
+- Users.
+- Employees.
+- Roles.
+- Leads.
+- Clients.
+- Contacts.
+- Family Members.
+- Nominees.
+- Lead Sources.
+- Products.
+- Product Interests.
+- Partners.
+- Partner Accounts.
+- Onboarding Workflows.
+- KYC Records.
+- Account Opening Records.
+- Basket Records.
+- Investment Records.
+- Financial Goals.
+- Checklist Templates.
+- Checklist Instances.
+- Documents Metadata.
+- Activities.
+- Tasks.
+- Meetings.
+- Notifications.
+- Import Batches.
+- Status History.
+- Assignment History.
+- AI Action Logs.
+- Audit Logs.
+- Settings.
+
+Implement primary keys, foreign keys, indexes, constraints, database migrations, transactions and proper timestamps.
+
+Avoid duplicate records, orphan data and inconsistent relationships.
+
+40. Business logic validation
+
+Implement and test all applicable conditional workflows.
+
+Examples:
+
+- If a lead already exists, show a duplicate warning.
+- If a lead converts, preserve its entire history.
+- If an employee becomes inactive, reassign pending work through an authorized process.
+- If a task becomes overdue, display it on the dashboard.
+- If KYC is incomplete, show outstanding requirements.
+- If an account is activated, record the verified provider reference.
+- If a client is unmarried, do not require spouse details.
+- If an amount is expected, do not report it as invested.
+- If an AI service fails, normal CRM features must continue working.
+- If an import fails, prevent unintended partial changes.
+- If multiple employees edit the same record, detect conflicts.
+- If an external integration fails, display the actual error.
+- If a record is archived, preserve its historical relationships.
+
+Centralize business rules.
+
+Review edge cases instead of implementing only successful scenarios.
+
+41. Security and privacy
+
+Implement:
+
+- Individual employee authentication.
+- Secure password handling.
+- Role-based authorization.
+- Server-side validation.
+- Database access controls.
+- HTTPS.
+- Secure environment variables.
+- Parameterized queries.
+- Session management.
+- Appropriate encryption.
+- Audit logging.
+- Restricted document access.
+- Restricted data exports.
+- Backup and recovery.
+- Data retention controls.
+- Protection against prompt injection.
+- Protection against common web vulnerabilities.
+
+Never expose API keys or database credentials.
+
+Never upload actual client information to public repositories or development AI prompts.
+
+Obtain management authorization and evaluate applicable Indian privacy and financial-services obligations before importing real business records.
+
+42. UI/UX design
+
+Maintain a sophisticated, professional and exceptionally clean financial-services interface.
+
+Preserve the existing iYojana branding.
+
+Primary sidebar:
+
+- Dashboard.
+- Leads.
+- Clients.
+- Tasks.
+- Calendar.
+- Partners.
+- AI Assistant.
+- Reports.
+- Settings.
+
+Group secondary features appropriately.
+
+Design principles:
+
+- Minimalist interface.
+- Compact dashboards.
+- Professional typography.
+- Consistent spacing.
+- Clear visual hierarchy.
+- Accessible colors.
+- Responsive layouts.
+- Fast data entry.
+- Minimal clicks.
+- Predictable navigation.
+
+Provide global search, quick-add actions, notifications, profile menu, collapsible sidebar and contextual AI assistance.
+
+Include loading states, empty states, meaningful error messages and confirmation dialogs.
+
+Avoid excessive gradients, unnecessary animations, oversized cards and overcrowded dashboards.
+
+43. Saturday implementation priorities
+
+Do not attempt to finish every advanced feature simultaneously.
+
+P0 — Must be operational before Saturday
+
+- Secure login.
+- Three individual employee accounts.
+- Shared persistent database.
+- Lead Master.
+- Lead pipeline.
+- Lead assignment.
+- Excel and CSV import.
+- Duplicate detection.
+- Search and filters.
+- Follow-up management.
+- Activity history.
+- Management dashboard.
+- Basic lead-to-client conversion.
+- AI or rule-based operational assistant.
+- Database backups.
+- Secure deployment.
+
+P1 — Complete after P0 is stable
+
+- Client 360°.
+- Partner Master.
+- Manual partner onboarding.
+- KYC tracking.
+- Account-opening tracking.
+- Basket tracking.
+- Calendar.
+- Natural-language AI tools.
+- Client review reminders.
+
+P2 — Subsequent expansion
+
+- Advanced LIC documentation.
+- Digital document scanner.
+- Separate visiting card scanner.
+- Advanced nominee management.
+- Financial goal management.
+- Revenue Master.
+- Advanced business KPIs.
+- Official partner integrations.
+- Advanced continuous engagement.
+
+Preserve existing working features regardless of their priority classification.
+
+Do not let incomplete future features destabilize core functionality.
+
+44. Testing and quality assurance
+
+Test actual workflows:
+
+- Login and logout.
+- Employee permissions.
+- Shared data access.
+- Lead creation.
+- Lead editing.
+- Lead assignment.
+- Search and filters.
+- Duplicate detection.
+- Pipeline changes.
+- Task creation.
+- Task completion.
+- Meeting scheduling.
+- Excel import.
+- Invalid spreadsheet handling.
+- Lead conversion.
+- Partner onboarding.
+- AI authorization.
+- AI failure fallback.
+- Database persistence after refresh.
+- Database persistence after restart.
+- Concurrent employee usage.
+- Dashboard calculations.
+- Backup creation.
+- Backup restoration.
+- Mobile responsiveness.
+- Production build.
+
+Create realistic synthetic demo data.
+
+Report actual test results.
+
+Never claim tests passed without execution.
+
+45. Deployment and handover
+
+Prepare a complete transferable project containing:
+
+- Source code.
+- Production build.
+- Dependency configuration.
+- Database migrations.
+- Environment configuration template.
+- Free-hosting deployment instructions.
+- Local deployment alternative.
+- Administrator setup guide.
+- Employee user guide.
+- Backup instructions.
+- Restore instructions.
+- Troubleshooting guide.
+- Project README.
+
+All three employees should be able to open one shared website and log in using individual credentials.
+
+Do not hardcode passwords.
+
+Document actual hosting costs, limitations, database quotas, maintenance requirements and future expenses.
+
+46. Long-term maintainability
+
+Ensure future developers can easily understand and maintain the application.
+
+Use:
+
+- Clean folder structure.
+- Modular architecture.
+- Reusable components.
+- Typed interfaces.
+- Centralized business logic.
+- Consistent naming.
+- Documented APIs.
+- Versioned database migrations.
+- Automated tests.
+- Meaningful error logs.
+- Dependency management.
+- Backup strategy.
+- Feature status documentation.
+
+Avoid unnecessary dependencies, duplicated code and excessive architectural complexity.
+
+47. Final execution instructions
+
+Do not respond with only a plan, explanation or visual mockup.
+
+Work directly on the existing application.
+
+Execution sequence:
+
+1. Audit the existing codebase.
+2. Identify broken and incomplete functionality.
+3. Preserve working features.
+4. Establish shared database and authentication.
+5. Complete Lead Management.
+6. Implement existing-data migration.
+7. Connect Lead and Client Management.
+8. Implement the AI Operations Agent.
+9. Add partner onboarding workflows.
+10. Validate business logic.
+11. Test complete employee workflows.
+12. Prepare deployment and documentation.
+
+Continuously identify and correct broken buttons, invalid routes, incorrect calculations, missing workflows, duplicate records, inconsistent permissions, persistence problems and security weaknesses.
+
+Never hide errors behind success notifications.
+
+Never use hardcoded mock data in production workflows.
+
+Never claim an integration works without verification.
+
+If a feature cannot be completed, clearly disclose its status instead of simulating functionality.
+
+Provide a final implementation report containing:
+
+- Completed features.
+- Partially completed features.
+- Pending features.
+- Actual test results.
+- Verified integrations.
+- Unverified integrations.
+- Known bugs.
+- Security limitations.
+- Deployment instructions.
+- Administrator configuration requirements.
+- Free-tier limitations.
+- Production readiness assessment.
+
+The final objective is not to create the biggest CRM possible.
+
+The objective is to create a simple, intelligent, reliable and genuinely useful financial-services CRM that three employees can use daily to manage leads, convert clients, reduce repetitive work, simplify onboarding and maintain continuous client relationships.
+
+Functionality over decoration. Simplicity over complexity. Reliability over unrealistic promises.
+
+Start implementation now.

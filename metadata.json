@@ -1,0 +1,6 @@
+{
+  "name": "iYojana CRM",
+  "description": "Smarter Leads. Stronger Client Relationships. Interactive management presentation prototype for iYojana financial services CRM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

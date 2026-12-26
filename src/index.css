@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --background: #F6F8FC;
+    --foreground: #14243A;
+    --card: #FFFFFF;
+    --card-foreground: #14243A;
+    --popover: #FFFFFF;
+    --popover-foreground: #14243A;
+    --primary: #14243A;
+    --primary-foreground: #FFFFFF;
+    --secondary: #EEF2F7;
+    --secondary-foreground: #14243A;
+    --muted: #EEF2F7;
+    --muted-foreground: #52637A;
+    --accent: #12A89D;
+    --accent-foreground: #FFFFFF;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
+    --border: #E2E8F0;
+    --input: #CBD5E1;
+    --ring: #12A89D;
+    --radius: 0.625rem;
+  }
+
+  .dark {
+    --background: #0B1320;
+    --foreground: #F1F5F9;
+    --card: #121E31;
+    --card-foreground: #F1F5F9;
+    --popover: #121E31;
+    --popover-foreground: #F1F5F9;
+    --primary: #12A89D;
+    --primary-foreground: #FFFFFF;
+    --secondary: #1A2B44;
+    --secondary-foreground: #E2E8F0;
+    --muted: #1A2B44;
+    --muted-foreground: #94A3B8;
+    --accent: #12A89D;
+    --accent-foreground: #FFFFFF;
+    --destructive: #EF4444;
+    --destructive-foreground: #FFFFFF;
+    --border: #23344D;
+    --input: #2D4260;
+    --ring: #12A89D;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

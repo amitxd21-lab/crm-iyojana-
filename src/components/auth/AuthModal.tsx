@@ -6,11 +6,14 @@ export function AuthModal() {
   const {
     state,
     authLocked,
+    commonLoginEnabled,
     needsAuthSetup,
     isAuthenticated,
     authModalOpen,
     setAuthModalOpen,
     authEmployees,
+    activeActor,
+    loginWithCommonCredentials,
     loginWithPassword,
     setupInitialCredentials,
   } = useCRM();
@@ -29,8 +32,11 @@ export function AuthModal() {
           hasPassword: false,
         }));
 
-  const [mode, setMode] = useState<'login' | 'setup'>(needsAuthSetup && !authLocked ? 'setup' : 'login');
-  const [selectedId, setSelectedId] = useState<string>(employees[0]?.id || 'EMP-08');
+  const [mode, setMode] = useState<'login' | 'setup'>(
+    needsAuthSetup && !authLocked && !commonLoginEnabled ? 'setup' : 'login'
+  );
+  const [selectedId, setSelectedId] = useState<string>(activeActor.employeeId || employees[0]?.id || 'EMP-08');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [setupPasscode, setSetupPasscode] = useState('');
   const [setupPasswords, setSetupPasswords] = useState<Record<string, string>>(() =>
@@ -48,8 +54,14 @@ export function AuthModal() {
     setError('');
     setLoading(true);
     try {
-      await loginWithPassword(selectedId, password);
-      setPassword('');
+      if (commonLoginEnabled) {
+        await loginWithCommonCredentials(username.trim(), password, selectedId);
+        setUsername('');
+        setPassword('');
+      } else {
+        await loginWithPassword(selectedId, password);
+        setPassword('');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
@@ -96,10 +108,12 @@ export function AuthModal() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                iYojana CRM — Team Access & Security
+                iYojana CRM — {commonLoginEnabled ? 'Switch Team Member' : 'Team Access & Security'}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {employees.length} Active Office Members · SQLite Scrypt Credential Protection
+                {commonLoginEnabled
+                  ? 'Select who is working and enter the common team login.'
+                  : `${employees.length} Active Office Members`}
               </p>
             </div>
           </div>
@@ -241,6 +255,23 @@ export function AuthModal() {
                 </div>
               </div>
 
+              {commonLoginEnabled && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter common login username"
+                    autoComplete="username"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   Password
@@ -250,7 +281,8 @@ export function AuthModal() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your individual CRM password"
+                  placeholder={commonLoginEnabled ? 'Enter common login password' : 'Enter your individual CRM password'}
+                  autoComplete="current-password"
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
                 />
               </div>
@@ -261,7 +293,7 @@ export function AuthModal() {
                 className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs font-semibold py-2.5 transition-colors"
               >
                 <Lock className="w-4 h-4" />
-                {loading ? 'Signing In...' : 'Sign In to iYojana CRM'}
+                {loading ? 'Signing In...' : commonLoginEnabled ? 'Switch & Sign In' : 'Sign In to iYojana CRM'}
               </button>
             </form>
           )}

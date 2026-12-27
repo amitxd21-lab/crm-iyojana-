@@ -86,10 +86,10 @@ export interface AdvisorInvestmentSliceConfig {
 }
 
 export const CORE_ADVISOR_SLICES: AdvisorInvestmentSliceConfig[] = [
-  { employeeId: 'EMP-08', displayName: 'Amit Sir', color: '#0F766E' },
-  { employeeId: 'EMP-03', displayName: "Supriya Ma'am", color: '#2563EB' },
-  { employeeId: 'EMP-04', displayName: "Devashree Ma'am", color: '#8B5CF6' },
-  { employeeId: 'EMP-07', displayName: 'Aditya Sir', color: '#16A34A' },
+  { employeeId: 'EMP-08', displayName: 'Amit', color: '#0F766E' },
+  { employeeId: 'EMP-03', displayName: 'Supriya', color: '#2563EB' },
+  { employeeId: 'EMP-04', displayName: 'Devashree', color: '#8B5CF6' },
+  { employeeId: 'EMP-07', displayName: 'Aditya', color: '#16A34A' },
 ];
 
 export type ReportingPeriodMode = 'current_month' | 'last_3_months' | 'all_time' | 'custom_month';

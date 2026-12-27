@@ -24,6 +24,9 @@ import {
   MessageCircle,
   Clock,
   BarChart2,
+  ChevronDown,
+  ChevronUp,
+  Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
@@ -71,6 +74,7 @@ import {
   validateLeadManualUpdate,
 } from '@/src/lib/leadWorkflow';
 import { LeadChecklistsPanel } from '@/src/components/leads/LeadChecklistsPanel';
+import { ExcelImportModal } from '@/src/components/import/ExcelImportModal';
 import { cn } from '@/src/lib/utils';
 
 const SEGMENTS: Segment[] = ['HNI', 'Ultra HNI', 'Retail'];
@@ -148,6 +152,7 @@ export default function LeadsPage() {
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [convertLead, setConvertLead] = useState<Lead | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const leadSourceOptions = useMemo(
     () =>
@@ -355,6 +360,12 @@ export default function LeadsPage() {
               <Download className="w-3.5 h-3.5" />
               Export CSV
             </Button>
+            {!isReviewer && (
+              <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                <Upload className="w-3.5 h-3.5" />
+                Import PDF / Excel
+              </Button>
+            )}
             {!isReviewer && (
               <Button
                 variant="accent"
@@ -729,8 +740,8 @@ export default function LeadsPage() {
           <div className="p-6">
             <EmptyState
               title="No matching leads found"
-              description="Try clearing one of the active filters or add a new demonstration lead."
-              actionLabel={isReviewer ? undefined : 'Add Demo Lead'}
+              description="Try clearing one of the active filters or add a new lead."
+              actionLabel={isReviewer ? undefined : 'Add Lead'}
               onAction={
                 isReviewer
                   ? undefined
@@ -1028,6 +1039,13 @@ export default function LeadsPage() {
           <span className="font-mono-num">{deleteTarget?.id}</span>)?
         </p>
       </ModalDialog>
+
+      {/* PDF / Excel / CSV Lead List Import */}
+      <ExcelImportModal
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        defaultModule="Leads"
+      />
     </div>
   );
 }
@@ -1065,6 +1083,7 @@ function LeadDetailModal({
   const [activityType, setActivityType] = useState<Lead['activities'][0]['type']>('Call');
   const today = getTodayISO_IST();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [extraOptionsOpen, setExtraOptionsOpen] = useState(false);
   const [closePanelOpen, setClosePanelOpen] = useState(false);
   const [closeOutcomeChoice, setCloseOutcomeChoice] = useState<ClosureOutcome>('On Hold');
   const [closeReasonInput, setCloseReasonInput] = useState('');
@@ -1389,17 +1408,7 @@ function LeadDetailModal({
           </div>
         </div>
 
-        {/* Easy Discovery Meeting & KYC Document Checklists (Partial Progress Tracking) */}
-        {!isConverted && (
-          <LeadChecklistsPanel
-            lead={lead}
-            isReviewer={isReviewer}
-            isConverted={isConverted}
-            onUpdateLead={onUpdateLead}
-            onAddTask={addTask}
-            onOpenPlanner={onOpenPlanner}
-          />
-        )}
+        {/* Original Guided Next-Step Action Bar stays right after the 4-stage journey */}
 
         {/* Guided Next-Step Action Bar (Rule-Driven Workflow) */}
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-[#0F1929] p-4 space-y-3">
@@ -1515,6 +1524,46 @@ function LeadDetailModal({
             </form>
           )}
         </div>
+
+        {/* Extra Options Dropdown — Closed by default so the normal process flow stays undisturbed */}
+        {!isConverted && (
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121E31] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setExtraOptionsOpen((v) => !v)}
+              aria-expanded={extraOptionsOpen}
+              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-[#1A2B44]/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-xs">
+                {extraOptionsOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#12A89D] shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+                <span className="font-semibold text-[#14243A] dark:text-white">
+                  Extra Options (Discovery Meeting &amp; KYC Checklist)
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                {extraOptionsOpen
+                  ? 'Click to close'
+                  : `Meeting: ${lead.meetingStatus} · Docs: ${lead.documentStatus}`}
+              </span>
+            </button>
+            {extraOptionsOpen && (
+              <div className="p-3.5 pt-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0F1929]/50">
+                <LeadChecklistsPanel
+                  lead={lead}
+                  isReviewer={isReviewer}
+                  isConverted={isConverted}
+                  onUpdateLead={onUpdateLead}
+                  onAddTask={addTask}
+                  onOpenPlanner={onOpenPlanner}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Manual Status & Tracker Overrides (Collapsed by default for clean workflow) */}
         {advancedOpen && (

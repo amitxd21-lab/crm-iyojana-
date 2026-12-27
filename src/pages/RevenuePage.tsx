@@ -471,7 +471,7 @@ export default function RevenuePage() {
       <ModalDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        title="Add Demo Revenue Entry"
+        title="Add Revenue Entry"
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setAddOpen(false)}>Cancel</Button>

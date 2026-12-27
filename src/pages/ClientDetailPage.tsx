@@ -23,6 +23,8 @@ import {
   Copy,
   Send,
   FileDown,
+  Mail,
+  MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
@@ -87,6 +89,11 @@ import {
 } from '@/src/lib/clientAum';
 import { buildUpcomingCelebrations, renderCelebrationGreeting } from '@/src/lib/familyCelebrations';
 import { downloadAIGoalPlanPdf } from '@/src/lib/aiGoalPlanPdf';
+import {
+  buildWhatsAppClickToChatUrl,
+  renderWhatsAppTemplate,
+  WHATSAPP_TEMPLATES,
+} from '@/src/lib/whatsappTemplates';
 import { cn } from '@/src/lib/utils';
 
 export default function ClientDetailPage() {
@@ -127,6 +134,10 @@ export default function ClientDetailPage() {
 
   const [activityNote, setActivityNote] = useState('');
   const [activityType, setActivityType] = useState<'Call' | 'Meeting' | 'Email' | 'Review' | 'WhatsApp'>('Meeting');
+  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [quickWaOpen, setQuickWaOpen] = useState<boolean>(false);
+  const [quickWaTemplateId, setQuickWaTemplateId] = useState<string>(WHATSAPP_TEMPLATES[0].id);
+  const [quickWaMessage, setQuickWaMessage] = useState<string>('');
 
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
@@ -469,6 +480,44 @@ export default function ClientDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const tpl =
+                WHATSAPP_TEMPLATES.find((t) => t.id === quickWaTemplateId) || WHATSAPP_TEMPLATES[0];
+              setQuickWaMessage(
+                renderWhatsAppTemplate(tpl.body, {
+                  client,
+                  advisorName: activeActor.name,
+                })
+              );
+              setQuickWaOpen(true);
+            }}
+            className="border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            WhatsApp
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setActiveTab('comms');
+              const el = document.getElementById('client-detail-tabs');
+              el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Email
+          </Button>
+          {!isReviewer && (
+            <Button variant="accent" size="sm" onClick={openQuickAddInvestment}>
+              <Plus className="w-3.5 h-3.5" />
+              New Product
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={togglePrivacyMask}>
             {privacyMaskEnabled ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             {privacyMaskEnabled ? 'Masked' : 'Unmasked'}
@@ -608,7 +657,7 @@ export default function ClientDetailPage() {
       </div>
 
       {/* 7 Comprehensive Tabs Covering All 13 Sections */}
-      <Tabs defaultValue="overview" className="space-y-4">
+      <Tabs id="client-detail-tabs" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="w-full">
           <TabsTrigger value="overview">1. Overview &amp; Profile</TabsTrigger>
           <TabsTrigger value="family">
@@ -2309,6 +2358,95 @@ export default function ClientDetailPage() {
             <Input type="date" value={goalTargetDate} onChange={(e) => setGoalTargetDate(e.target.value)} />
           </div>
         </form>
+      </ModalDialog>
+      {/* Quick WhatsApp Dialog from Client Profile Header */}
+      <ModalDialog
+        open={quickWaOpen}
+        onOpenChange={setQuickWaOpen}
+        title={`WhatsApp · ${client.fullName}`}
+        description={`Send a quick WhatsApp message to ${client.mobile || 'this client'} using Click-to-Chat.`}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setQuickWaOpen(false)}>
+              Cancel
+            </Button>
+            {(() => {
+              const waUrl = buildWhatsAppClickToChatUrl(client.mobile || '', quickWaMessage);
+              if (!waUrl) {
+                return (
+                  <Button variant="accent" size="sm" disabled>
+                    Invalid Mobile Number
+                  </Button>
+                );
+              }
+              return (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    void sendOrLogCommunication({
+                      clientId: client.id,
+                      category: 'General Advisory',
+                      channel: 'WhatsApp',
+                      recipientName: client.fullName,
+                      recipientContact: client.mobile || '',
+                      subject: `WhatsApp message to ${client.fullName}`,
+                      messageBody: quickWaMessage,
+                      allowDuplicate: true,
+                    }).catch(() => {});
+                    toast.success('Opened WhatsApp and logged activity.');
+                    setQuickWaOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Open WhatsApp
+                </a>
+              );
+            })()}
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <FieldLabel>Message Template</FieldLabel>
+            <NativeSelect
+              value={quickWaTemplateId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setQuickWaTemplateId(id);
+                const tpl = WHATSAPP_TEMPLATES.find((t) => t.id === id) || WHATSAPP_TEMPLATES[0];
+                setQuickWaMessage(
+                  renderWhatsAppTemplate(tpl.body, {
+                    client,
+                    advisorName: activeActor.name,
+                  })
+                );
+              }}
+            >
+              {WHATSAPP_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div>
+            <FieldLabel>Message</FieldLabel>
+            <textarea
+              rows={5}
+              value={quickWaMessage}
+              onChange={(e) => setQuickWaMessage(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1320] p-2.5 text-xs text-[#14243A] dark:text-white focus:outline-none focus:border-[#12A89D]"
+            />
+          </div>
+          {!client.mobile && (
+            <div className="text-[11px] text-amber-600 dark:text-amber-400">
+              No mobile number saved for this client yet. Edit profile to add a phone number first.
+            </div>
+          )}
+        </div>
       </ModalDialog>
     </div>
   );

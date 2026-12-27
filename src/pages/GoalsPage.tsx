@@ -318,7 +318,7 @@ export default function GoalsPage() {
       <ModalDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        title={editing ? `Edit Financial Goal · ${editing.id}` : 'Add Demo Financial Goal'}
+        title={editing ? `Edit Financial Goal · ${editing.id}` : 'Add Financial Goal'}
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setFormOpen(false)}>Cancel</Button>

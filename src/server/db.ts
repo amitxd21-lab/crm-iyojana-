@@ -1932,6 +1932,10 @@ export class CRMDatabase {
       .run(prod.id, prod.code, prod.category, JSON.stringify(prod));
   }
 
+  public deleteProductTx(productId: string): void {
+    this.db.prepare('DELETE FROM products WHERE id = ?').run(productId);
+  }
+
   public upsertInvestmentTx(inv: Investment): void {
     this.db
       .prepare(
@@ -2863,6 +2867,18 @@ export class CRMDatabase {
         tpl.isActive ? 1 : 0,
         JSON.stringify(tpl)
       );
+  }
+
+  public deletePartnerTx(partnerId: string): void {
+    this.db.prepare('DELETE FROM partners WHERE id = ?').run(partnerId);
+  }
+
+  public deleteApprovedBasketTx(basketId: string): void {
+    this.db.prepare('DELETE FROM approved_baskets WHERE id = ?').run(basketId);
+  }
+
+  public deleteDocTemplateTx(templateId: string): void {
+    this.db.prepare('DELETE FROM doc_checklist_templates WHERE id = ?').run(templateId);
   }
 
   public insertAiAuditLogTx(entry: AIAuditLogEntry): void {

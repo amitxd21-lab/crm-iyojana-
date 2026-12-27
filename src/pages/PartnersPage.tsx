@@ -11,6 +11,7 @@ import {
   Plus,
   Printer,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
@@ -53,9 +54,12 @@ export default function PartnersPage() {
     getClientName,
     getEmployeeName,
     upsertPartner,
+    deletePartner,
     upsertPartnerOnboarding,
     upsertApprovedBasket,
+    deleteApprovedBasket,
     upsertDocTemplate,
+    deleteDocTemplate,
   } = useCRM();
   const navigate = useNavigate();
 
@@ -112,6 +116,10 @@ export default function PartnersPage() {
   const [docFormCode, setDocFormCode] = useState('');
   const [docItemsRaw, setDocItemsRaw] = useState('');
   const [docNote, setDocNote] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<
+    { kind: 'partner' | 'basket' | 'doc'; id: string; label: string } | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
 
   const openPartnerEditor = (partner?: PartnerRecord) => {
     if (partner) {
@@ -150,7 +158,11 @@ export default function PartnersPage() {
       toast.error('Partner name is required.');
       return;
     }
-    const id = editingPartner?.id || `PTR-${String(partners.length + 1).padStart(2, '0')}`;
+    const maxPtrNum = partners.reduce((max, p) => {
+      const n = parseInt(p.id.replace(/\D/g, ''), 10);
+      return Number.isNaN(n) ? max : Math.max(max, n);
+    }, 0);
+    const id = editingPartner?.id || `PTR-${String(maxPtrNum + 1).padStart(2, '0')}`;
     await upsertPartner({
       id,
       name: pName.trim(),
@@ -290,6 +302,22 @@ export default function PartnersPage() {
     setDocItemsRaw('');
   };
 
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      if (confirmDelete.kind === 'partner') await deletePartner(confirmDelete.id);
+      if (confirmDelete.kind === 'basket') await deleteApprovedBasket(confirmDelete.id);
+      if (confirmDelete.kind === 'doc') await deleteDocTemplate(confirmDelete.id);
+      toast.success(`Deleted ${confirmDelete.label}.`);
+      setConfirmDelete(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to delete record.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const filteredBaskets = useMemo(
     () =>
       baskets.filter((b) => (basketStatusFilter === 'All' ? true : b.status === basketStatusFilter)),
@@ -418,6 +446,23 @@ export default function PartnersPage() {
             )}
           </div>
 
+          {partners.length === 0 ? (
+            <Card className="p-8 text-center space-y-3">
+              <Building2 className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+              <div className="text-sm font-semibold text-[#14243A] dark:text-white">
+                No partners listed yet
+              </div>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Add only the real AMC, insurance, or distribution partners your office actually works with.
+              </p>
+              {isAdmin && (
+                <Button variant="accent" size="sm" onClick={() => openPartnerEditor()}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Partner
+                </Button>
+              )}
+            </Card>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {partners.map((partner) => {
               const isPending = partner.verificationStatus === 'Partner Verification Pending';
@@ -446,9 +491,21 @@ export default function PartnersPage() {
                       </div>
                     </div>
                     {isAdmin && (
-                      <Button variant="ghost" size="sm" onClick={() => openPartnerEditor(partner)}>
-                        Edit
-                      </Button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button variant="ghost" size="sm" onClick={() => openPartnerEditor(partner)}>
+                          Edit
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({ kind: 'partner', id: partner.id, label: partner.name })
+                          }
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                          title="Delete Partner"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -494,6 +551,7 @@ export default function PartnersPage() {
               );
             })}
           </div>
+          )}
         </TabsContent>
 
         {/* TAB 2: 12-STAGE GUIDED ONBOARDING */}
@@ -647,54 +705,77 @@ export default function PartnersPage() {
                   <th className="py-2.5 px-3 text-right">Proposed (₹)</th>
                   <th className="py-2.5 px-3">Workflow Status</th>
                   <th className="py-2.5 px-3">Approval Ref / Owner</th>
+                  {!isReviewer && <th className="py-2.5 px-3 text-right">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredBaskets.map((basket) => (
-                  <tr key={basket.id}>
-                    <td className="py-2.5 px-3 font-mono-num text-[#12A89D]">{basket.id}</td>
-                    <td className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/clients/${basket.clientId}`)}
-                        className="font-semibold text-[#14243A] dark:text-white hover:text-[#12A89D] cursor-pointer"
-                      >
-                        {getClientName(basket.clientId)}
-                      </button>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-medium">{basket.basketName}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {basket.partnerNameSnapshot} · {basket.productCategory}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono-num font-semibold">
-                      {formatINR(basket.proposedAmount)}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <NativeSelect
-                        disabled={isReviewer}
-                        value={basket.status}
-                        onChange={(e) =>
-                          void upsertApprovedBasket({
-                            ...basket,
-                            status: e.target.value as BasketStatus,
-                            updatedAt: getTodayISO_IST(),
-                          })
-                        }
-                        className="h-8 text-xs w-44"
-                      >
-                        {BASKET_STATUSES.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </NativeSelect>
-                    </td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-num">
-                      <div>{basket.approvalReference || 'Pending client ref'}</div>
-                      <div>{getEmployeeName(basket.assignedToId)} · {formatDateIN(basket.updatedAt)}</div>
+                {filteredBaskets.length === 0 ? (
+                  <tr>
+                    <td colSpan={isReviewer ? 6 : 7} className="py-8 px-4 text-center text-xs text-slate-500">
+                      No approved baskets recorded yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredBaskets.map((basket) => (
+                    <tr key={basket.id}>
+                      <td className="py-2.5 px-3 font-mono-num text-[#12A89D]">{basket.id}</td>
+                      <td className="py-2.5 px-3">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/clients/${basket.clientId}`)}
+                          className="font-semibold text-[#14243A] dark:text-white hover:text-[#12A89D] cursor-pointer"
+                        >
+                          {getClientName(basket.clientId)}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-medium">{basket.basketName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {basket.partnerNameSnapshot} · {basket.productCategory}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-num font-semibold">
+                        {formatINR(basket.proposedAmount)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <NativeSelect
+                          disabled={isReviewer}
+                          value={basket.status}
+                          onChange={(e) =>
+                            void upsertApprovedBasket({
+                              ...basket,
+                              status: e.target.value as BasketStatus,
+                              updatedAt: getTodayISO_IST(),
+                            })
+                          }
+                          className="h-8 text-xs w-44"
+                        >
+                          {BASKET_STATUSES.map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </NativeSelect>
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-num">
+                        <div>{basket.approvalReference || 'Pending client ref'}</div>
+                        <div>{getEmployeeName(basket.assignedToId)} · {formatDateIN(basket.updatedAt)}</div>
+                      </td>
+                      {!isReviewer && (
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDelete({ kind: 'basket', id: basket.id, label: basket.basketName })
+                            }
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                            title="Delete Basket"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </Card>
@@ -729,7 +810,19 @@ export default function PartnersPage() {
                       {tpl.formCode ? ` · Form ${tpl.formCode}` : ''}
                     </div>
                   </div>
-                  <SemanticStatus label={tpl.isActive ? 'Active' : 'Inactive'} tone={tpl.isActive ? 'green' : 'neutral'} />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <SemanticStatus label={tpl.isActive ? 'Active' : 'Inactive'} tone={tpl.isActive ? 'green' : 'neutral'} />
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete({ kind: 'doc', id: tpl.id, label: tpl.name })}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                        title="Delete Checklist Template"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#0F1929] border border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
@@ -1062,6 +1155,40 @@ export default function PartnersPage() {
             <Input value={docNote} onChange={(e) => setDocNote(e.target.value)} placeholder="Compliance verification source note" />
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Delete Confirmation Modal */}
+      <ModalDialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+        title="Confirm Delete"
+        description={
+          confirmDelete
+            ? `Permanently delete "${confirmDelete.label}"?`
+            : undefined
+        }
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setConfirmDelete(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting...' : 'Delete'}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          This action cannot be undone.
+        </p>
       </ModalDialog>
     </div>
   );

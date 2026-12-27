@@ -25,7 +25,8 @@ export function simulateSipTrajectory(input: SipSimulationInput) {
   const stepUp = Math.max(0, Math.min(35, Number(input.stepUpPct) || 0)) / 100;
   const years = Math.max(1, Math.min(40, Math.round(Number(input.durationYears) || 10)));
   const annualRate = Math.max(1, Math.min(30, Number(input.expectedReturnPct) || 11)) / 100;
-  const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+  // Standard Indian SIP formula (matches Google / Groww / ClearTax / SIP Calculator)
+  const monthlyRate = annualRate / 12;
   const target = Math.max(0, Number(input.targetCorpus) || 0);
 
   let balance = initial;

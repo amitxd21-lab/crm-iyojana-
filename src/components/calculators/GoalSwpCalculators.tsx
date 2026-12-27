@@ -10,7 +10,10 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPlus,
+  FileDown,
   Target,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,7 +27,362 @@ import {
   NativeSelect,
 } from '@/src/components/ui/primitives';
 import { formatINR, formatINRCompact, getTodayISO_IST } from '@/src/lib/formatters';
+import { calculateStandardSipOrLumpsum } from '@/src/lib/standardSip';
+import { downloadSipProposalPdf } from '@/src/lib/sipProposalPdf';
+import { buildSipProposalScenarios } from '@/src/lib/sipProposalEngine';
 import { cn } from '@/src/lib/utils';
+
+export function StandardSipCalculatorPanel() {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<'sip' | 'lumpsum'>('sip');
+  const [clientName, setClientName] = useState<string>('');
+  const [monthlyAmount, setMonthlyAmount] = useState<string>('10000');
+  const [lumpsumAmount, setLumpsumAmount] = useState<string>('100000');
+  const [expectedReturnPct, setExpectedReturnPct] = useState<string>('12');
+  const [tenureYears, setTenureYears] = useState<string>('10');
+  const [showStepUp, setShowStepUp] = useState<boolean>(false);
+  const [stepUpPct, setStepUpPct] = useState<string>('0');
+  const [showBreakdown, setShowBreakdown] = useState<boolean>(false);
+
+  const amountVal = mode === 'sip' ? Number(monthlyAmount) || 0 : Number(lumpsumAmount) || 0;
+  const returnVal = Number(expectedReturnPct) || 0;
+  const yearsVal = Number(tenureYears) || 1;
+  const stepUpVal = mode === 'sip' && showStepUp ? Number(stepUpPct) || 0 : 0;
+
+  const result = useMemo(
+    () =>
+      calculateStandardSipOrLumpsum({
+        mode,
+        amount: amountVal,
+        annualReturnPct: returnVal,
+        years: yearsVal,
+        stepUpPct: stepUpVal,
+      }),
+    [mode, amountVal, returnVal, yearsVal, stepUpVal]
+  );
+
+  const donutData = useMemo(
+    () =>
+      [
+        { name: 'Invested Amount', value: result.investedAmount, color: '#EEF2F7' },
+        { name: 'Est. Returns', value: result.estimatedReturns, color: '#12A89D' },
+      ].filter((d) => d.value > 0),
+    [result.investedAmount, result.estimatedReturns]
+  );
+
+  return (
+    <Card className="p-6 lg:p-8 space-y-6">
+      {/* Mode Switch: SIP | Lumpsum */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#EEF2F7] dark:bg-[#0F1929] border border-slate-200/70 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setMode('sip')}
+            className={cn(
+              'px-5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer',
+              mode === 'sip'
+                ? 'bg-[#12A89D] text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-[#14243A] dark:hover:text-white'
+            )}
+          >
+            SIP
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('lumpsum')}
+            className={cn(
+              'px-5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer',
+              mode === 'lumpsum'
+                ? 'bg-[#12A89D] text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-[#14243A] dark:hover:text-white'
+            )}
+          >
+            Lumpsum
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={clientName}
+            onChange={(e) => setClientName(e.target.value)}
+            placeholder="Client name (for PDF)"
+            className="h-8 w-44 text-xs"
+          />
+          <Button
+            variant="accent"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => {
+              const name = clientName.trim() || 'Valued Client';
+              const lumpsumAmt = mode === 'lumpsum' ? amountVal : 0;
+              const monthlyAmt = mode === 'sip' ? amountVal : 0;
+              const rows = result.rows.map((r) => ({
+                year: `Yr ${r.year}`,
+                yearNum: r.year,
+                monthlySip:
+                  mode === 'sip'
+                    ? Math.round(monthlyAmt * Math.pow(1 + stepUpVal / 100, r.year - 1))
+                    : 0,
+                annualContribution:
+                  mode === 'sip'
+                    ? Math.round(monthlyAmt * 12 * Math.pow(1 + stepUpVal / 100, r.year - 1))
+                    : r.year === 1
+                    ? Math.round(lumpsumAmt)
+                    : 0,
+                invested: r.invested,
+                projectedValue: r.totalValue,
+                wealthGain: r.returns,
+              }));
+              const scenarios = buildSipProposalScenarios(
+                {
+                  lumpsum: lumpsumAmt,
+                  monthlyBudget: monthlyAmt,
+                  stepUpPct: stepUpVal,
+                  durationYears: Math.max(1, Math.round(yearsVal)),
+                  targetCorpus: 0,
+                },
+                returnVal >= 12 ? 'Aggressive' : returnVal <= 8.5 ? 'Conservative' : 'Moderate'
+              );
+              downloadSipProposalPdf({
+                recordType: 'Client',
+                recordId: 'QUICK',
+                recipientName: name,
+                segment: 'Retail',
+                goalName: mode === 'sip' ? 'Wealth Creation SIP Plan' : 'One-Time Lumpsum Plan',
+                goalCategory: 'Wealth Creation',
+                productName: mode === 'sip' ? 'Diversified Mutual Fund SIP' : 'Diversified Mutual Fund (Lumpsum)',
+                productCategory: mode === 'sip' ? 'SIP' : 'Mutual Funds',
+                riskProfile: returnVal >= 12 ? 'Aggressive' : returnVal <= 8.5 ? 'Conservative' : 'Moderate',
+                lumpsum: lumpsumAmt,
+                monthlySip: monthlyAmt,
+                stepUpPct: stepUpVal,
+                horizonYears: Math.max(1, Math.round(yearsVal)),
+                expectedCagrPct: returnVal,
+                targetCorpus: 0,
+                finalInvested: result.investedAmount,
+                finalValue: result.totalValue,
+                wealthGain: result.estimatedReturns,
+                gapOrSurplus: 0,
+                targetAchievedPct: 100,
+                requiredFlatSip: 0,
+                scenarios,
+                rows,
+              });
+              toast.success(`Downloaded SIP Proposal PDF for ${name}.`);
+            }}
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            Download PDF
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const qs = new URLSearchParams({
+                mode: 'quick',
+                name: clientName.trim(),
+                amount: mode === 'sip' ? String(amountVal) : '0',
+                lumpsum: mode === 'lumpsum' ? String(amountVal) : '0',
+                years: String(Math.max(1, Math.round(yearsVal))),
+                rate: String(returnVal),
+                stepUp: String(stepUpVal),
+              });
+              navigate(`/planner?${qs.toString()}`);
+            }}
+            className="h-8 text-xs"
+          >
+            Risk Profile &amp; Save
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Clean standard sliders */}
+        <div className="lg:col-span-7 space-y-6">
+          {mode === 'sip' ? (
+            <SliderInputRow
+              label="Monthly investment"
+              value={Number(monthlyAmount) || 0}
+              onChange={setMonthlyAmount}
+              min={500}
+              max={500000}
+              step={500}
+              prefix="₹"
+              helperText={`${formatINR(Number(monthlyAmount) || 0)} per month`}
+            />
+          ) : (
+            <SliderInputRow
+              label="Total investment"
+              value={Number(lumpsumAmount) || 0}
+              onChange={setLumpsumAmount}
+              min={5000}
+              max={10000000}
+              step={5000}
+              prefix="₹"
+              helperText={formatINRCompact(Number(lumpsumAmount) || 0)}
+            />
+          )}
+
+          <SliderInputRow
+            label="Expected return rate (p.a)"
+            value={returnVal}
+            onChange={setExpectedReturnPct}
+            min={1}
+            max={30}
+            step={0.5}
+            suffix="%"
+          />
+
+          <SliderInputRow
+            label="Time period"
+            value={yearsVal}
+            onChange={setTenureYears}
+            min={1}
+            max={40}
+            step={1}
+            suffix="Yr"
+          />
+
+          {/* Optional extra Step-Up dropdown (closed by default) */}
+          {mode === 'sip' && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowStepUp((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#12A89D] cursor-pointer"
+              >
+                {showStepUp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                <span>Optional: Annual Step-Up SIP {stepUpVal > 0 ? `(${stepUpVal}% / yr)` : ''}</span>
+              </button>
+              {showStepUp && (
+                <div className="mt-4">
+                  <SliderInputRow
+                    label="Annual step-up (%)"
+                    value={Number(stepUpPct) || 0}
+                    onChange={setStepUpPct}
+                    min={0}
+                    max={25}
+                    step={1}
+                    suffix="%"
+                    helperText="Increase monthly SIP every year by this percentage."
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Classic 3 Summary Rows */}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="py-3 flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-400">Invested amount</span>
+              <span className="font-mono-num font-semibold text-[#14243A] dark:text-white">
+                {formatINR(result.investedAmount)}
+              </span>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-400">Est. returns</span>
+              <span className="font-mono-num font-semibold text-[#12A89D]">
+                {formatINR(result.estimatedReturns)}
+              </span>
+            </div>
+            <div className="py-3 flex items-center justify-between">
+              <span className="font-semibold text-[#14243A] dark:text-white">Total value</span>
+              <span className="font-mono-num text-lg font-bold text-[#14243A] dark:text-white">
+                {formatINR(result.totalValue)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Clean standard Donut Chart */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-center space-y-4">
+          <div className="flex items-center justify-center gap-6 text-xs text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-xs bg-[#CBD5E1] dark:bg-slate-600" />
+              <span>Invested amount</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-xs bg-[#12A89D]" />
+              <span>Est. returns</span>
+            </span>
+          </div>
+
+          <div className="w-full h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={donutData.map((d) => ({
+                    ...d,
+                    color: d.name === 'Invested Amount' ? '#CBD5E1' : '#12A89D',
+                  }))}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={70}
+                  outerRadius={104}
+                  paddingAngle={1}
+                  strokeWidth={0}
+                >
+                  {donutData.map((entry, idx) => (
+                    <Cell
+                      key={idx}
+                      fill={entry.name === 'Invested Amount' ? '#CBD5E1' : '#12A89D'}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip content={<DonutTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <p className="text-[11px] text-slate-400 text-center max-w-xs">
+            Illustrative returns based on standard monthly compounding. Mutual fund investments are subject to market risks.
+          </p>
+        </div>
+      </div>
+
+      {/* Collapsible Year-by-Year Table */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => setShowBreakdown((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#12A89D] cursor-pointer"
+        >
+          {showBreakdown ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <span>{showBreakdown ? 'Hide' : 'Show'} Year-by-Year Growth Table</span>
+        </button>
+
+        {showBreakdown && (
+          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#0F1929] border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500">
+                  <th className="py-2 px-3">Year</th>
+                  <th className="py-2 px-3 text-right">Invested Amount</th>
+                  <th className="py-2 px-3 text-right">Est. Returns</th>
+                  <th className="py-2 px-3 text-right">Total Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono-num">
+                {result.rows.map((r) => (
+                  <tr key={r.year} className="hover:bg-slate-50/70 dark:hover:bg-[#1A2B44]/40">
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300">Year {r.year}</td>
+                    <td className="py-2 px-3 text-right">{formatINR(r.invested)}</td>
+                    <td className="py-2 px-3 text-right text-[#12A89D]">{formatINR(r.returns)}</td>
+                    <td className="py-2 px-3 text-right font-semibold text-[#14243A] dark:text-white">
+                      {formatINR(r.totalValue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 interface GoalPreset {
   id: string;
@@ -237,7 +595,7 @@ export function GoalSettingCalculatorPanel() {
     const futureShortfall = Math.max(0, futureGoalCost - futureSavingsValue);
 
     const months = nYears * 12;
-    const monthlyRate = Math.pow(1 + ret, 1 / 12) - 1;
+    const monthlyRate = ret / 12;
     const annuityFactor =
       monthlyRate > 0
         ? ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate) * (1 + monthlyRate)
@@ -569,7 +927,7 @@ export function SwpCalculatorPanel() {
     const annualRet = Math.max(0, Math.min(25, Number(annualReturnPct) || 0)) / 100;
     const years = Math.max(1, Math.min(35, Math.round(Number(tenureYears) || 15)));
 
-    const monthlyRate = Math.pow(1 + annualRet, 1 / 12) - 1;
+    const monthlyRate = annualRet / 12;
     let balance = startCorpus;
     let totalWithdrawn = 0;
     let totalReturns = 0;

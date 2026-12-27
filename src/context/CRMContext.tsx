@@ -121,11 +121,18 @@ interface CRMContextValue {
   activeActor: ActiveActor;
   switchActiveEmployee: (employeeId: string) => Promise<void>;
   authLocked: boolean;
+  authChecking: boolean;
+  commonLoginEnabled: boolean;
   needsAuthSetup: boolean;
   isAuthenticated: boolean;
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
   authEmployees: AuthEmployeeSummary[];
+  loginWithCommonCredentials: (
+    username: string,
+    password: string,
+    employeeId?: string
+  ) => Promise<void>;
   loginWithPassword: (identifier: string, password: string) => Promise<{ mustChangePassword?: boolean }>;
   setupInitialCredentials: (
     credentials: Array<{ employeeId: string; password: string }>,
@@ -206,6 +213,7 @@ interface CRMContextValue {
   // Product actions
   addProduct: (prod: Omit<Product, 'id'>) => Product;
   updateProduct: (prod: Product) => void;
+  deleteProduct: (productId: string) => Promise<void>;
 
   // Business Goal actions
   addBusinessGoal: (goal: Omit<BusinessGoal, 'id'>) => BusinessGoal;
@@ -250,9 +258,12 @@ interface CRMContextValue {
     }
   ) => Promise<Lead>;
   upsertPartner: (partner: PartnerRecord) => Promise<void>;
+  deletePartner: (partnerId: string) => Promise<void>;
   upsertPartnerOnboarding: (po: PartnerOnboardingRecord) => Promise<void>;
   upsertApprovedBasket: (basket: ApprovedBasketRecord) => Promise<void>;
+  deleteApprovedBasket: (basketId: string) => Promise<void>;
   upsertDocTemplate: (tpl: DocumentationChecklistTemplate) => Promise<void>;
+  deleteDocTemplate: (templateId: string) => Promise<void>;
 
   // Connected AI Assistant
   askAIAgent: (prompt: string, contextRoute?: string, contextEntityId?: string) => Promise<AIAgentClientResponse>;
@@ -400,6 +411,8 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
   const [backendConnected, setBackendConnected] = useState(false);
   const [privacyMaskEnabled, setPrivacyMaskEnabled] = useState(true);
   const [authLocked, setAuthLocked] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [commonLoginEnabled, setCommonLoginEnabled] = useState(false);
   const [needsAuthSetup, setNeedsAuthSetup] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -502,10 +515,12 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) return null;
       const data = (await res.json()) as {
         authLocked: boolean;
+        commonLoginEnabled?: boolean;
         needsSetup: boolean;
         employees: AuthEmployeeSummary[];
       };
       setAuthLocked(Boolean(data.authLocked));
+      setCommonLoginEnabled(Boolean(data.commonLoginEnabled));
       setNeedsAuthSetup(Boolean(data.needsSetup));
       if (Array.isArray(data.employees)) {
         setAuthEmployees(data.employees);
@@ -547,7 +562,9 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         if (status?.authLocked) {
           setBackendConnected(true);
-          setAuthModalOpen(true);
+          if (!status.commonLoginEnabled) {
+            setAuthModalOpen(true);
+          }
           return;
         }
         const sessRes = await fetch('/api/session');
@@ -559,6 +576,10 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         await hydrateAuthorizedState(sessData.token);
       } catch {
         // Offline / pure Vite preview fallback silently stays active
+      } finally {
+        if (!cancelled) {
+          setAuthChecking(false);
+        }
       }
     })();
     return () => {
@@ -598,6 +619,31 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   const togglePrivacyMask = () => setPrivacyMaskEnabled((prev) => !prev);
+
+  const loginWithCommonCredentials = async (
+    username: string,
+    password: string,
+    employeeId?: string
+  ) => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, employeeId }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      actor?: ActiveActor;
+      token?: string;
+    };
+    if (!res.ok || !data.token || !data.actor) {
+      throw new Error(data.error || 'Invalid username or password.');
+    }
+    sessionTokenRef.current = data.token;
+    setActiveActor(data.actor);
+    setAuthModalOpen(false);
+    await hydrateAuthorizedState(data.token);
+    await refreshAuthStatus();
+  };
 
   const loginWithPassword = async (identifier: string, password: string) => {
     const res = await fetch('/api/auth/login', {
@@ -679,7 +725,9 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
     }
     sessionTokenRef.current = null;
     setIsAuthenticated(false);
-    setAuthModalOpen(true);
+    if (!commonLoginEnabled) {
+      setAuthModalOpen(true);
+    }
   };
 
   useEffect(() => {
@@ -1788,6 +1836,18 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const deleteProduct: CRMContextValue['deleteProduct'] = async (productId) => {
+    if (backendConnected) {
+      const res = await apiFetch(`/api/products/${productId}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Failed to delete product.');
+    }
+    setState((prev) => ({
+      ...prev,
+      products: prev.products.filter((p) => p.id !== productId),
+    }));
+  };
+
   const addBusinessGoal = (goalInput: Omit<BusinessGoal, 'id'>): BusinessGoal => {
     const maxNum = state.businessGoals.reduce((max, b) => {
       const n = parseInt(b.id.replace(/\D/g, ''), 10);
@@ -2283,6 +2343,42 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
       docTemplates: exists
         ? (prev.docTemplates || []).map((x) => (x.id === tpl.id ? tpl : x))
         : [...(prev.docTemplates || []), tpl],
+    }));
+  };
+
+  const deletePartner: CRMContextValue['deletePartner'] = async (partnerId) => {
+    if (backendConnected) {
+      const res = await apiFetch(`/api/partners/${partnerId}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Failed to delete partner.');
+    }
+    setState((prev) => ({
+      ...prev,
+      partners: (prev.partners || []).filter((p) => p.id !== partnerId),
+    }));
+  };
+
+  const deleteApprovedBasket: CRMContextValue['deleteApprovedBasket'] = async (basketId) => {
+    if (backendConnected) {
+      const res = await apiFetch(`/api/baskets/${basketId}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Failed to delete basket.');
+    }
+    setState((prev) => ({
+      ...prev,
+      approvedBaskets: (prev.approvedBaskets || []).filter((b) => b.id !== basketId),
+    }));
+  };
+
+  const deleteDocTemplate: CRMContextValue['deleteDocTemplate'] = async (templateId) => {
+    if (backendConnected) {
+      const res = await apiFetch(`/api/doc-templates/${templateId}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Failed to delete checklist template.');
+    }
+    setState((prev) => ({
+      ...prev,
+      docTemplates: (prev.docTemplates || []).filter((d) => d.id !== templateId),
     }));
   };
 
@@ -2864,11 +2960,14 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         activeActor,
         switchActiveEmployee,
         authLocked,
+        authChecking,
+        commonLoginEnabled,
         needsAuthSetup,
         isAuthenticated,
         authModalOpen,
         setAuthModalOpen,
         authEmployees,
+        loginWithCommonCredentials,
         loginWithPassword,
         setupInitialCredentials,
         setEmployeePassword,
@@ -2910,6 +3009,7 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         updateRevenue,
         addProduct,
         updateProduct,
+        deleteProduct,
         addBusinessGoal,
         updateBusinessGoal,
         addTask,
@@ -2928,9 +3028,12 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         deleteContact,
         convertContactToLead,
         upsertPartner,
+        deletePartner,
         upsertPartnerOnboarding,
         upsertApprovedBasket,
+        deleteApprovedBasket,
         upsertDocTemplate,
+        deleteDocTemplate,
         askAIAgent,
         executeAIAction,
         executeDataImport,

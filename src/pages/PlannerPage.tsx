@@ -128,29 +128,46 @@ export default function PlannerPage() {
   const today = getTodayISO_IST();
   const isReviewer = activeActor.accessRole === 'Reviewer';
 
-  const initialRelatedType = searchParams.get('relatedType') === 'Client' ? 'Client' : 'Lead';
+  const qMode = searchParams.get('mode');
+  const qType = searchParams.get('relatedType');
+  const hasSavedRecords = state.leads.length > 0 || state.clients.length > 0;
+  const initialRelatedType: 'WalkIn' | 'Lead' | 'Client' =
+    qMode === 'quick'
+      ? 'WalkIn'
+      : qType === 'Client'
+      ? 'Client'
+      : qType === 'Lead'
+      ? 'Lead'
+      : hasSavedRecords
+      ? state.leads.length > 0
+        ? 'Lead'
+        : 'Client'
+      : 'WalkIn';
   const initialRelatedId =
     searchParams.get('relatedId') ||
     (initialRelatedType === 'Client'
       ? state.clients[0]?.id || ''
-      : state.leads.find((l) => l.leadStatus !== 'CLOSED')?.id || state.leads[0]?.id || '');
+      : initialRelatedType === 'Lead'
+      ? state.leads.find((l) => l.leadStatus !== 'CLOSED')?.id || state.leads[0]?.id || ''
+      : '');
 
-  const [relatedType, setRelatedType] = useState<'Lead' | 'Client'>(initialRelatedType);
+  const [relatedType, setRelatedType] = useState<'WalkIn' | 'Lead' | 'Client'>(initialRelatedType);
   const [relatedId, setRelatedId] = useState<string>(initialRelatedId);
+  const [walkInName, setWalkInName] = useState<string>(searchParams.get('name') || '');
   const [productId, setProductId] = useState<string>(state.products[0]?.id || '');
 
   // Simple client-facing inputs
   const [goalName, setGoalName] = useState('Wealth Creation SIP');
   const [goalCategory, setGoalCategory] = useState<GoalCategory>('Wealth Creation');
-  const [lumpsum, setLumpsum] = useState('0');
-  const [monthlySip, setMonthlySip] = useState('25000');
-  const [stepUpPct, setStepUpPct] = useState('10');
-  const [horizonYears, setHorizonYears] = useState('10');
-  const [targetCorpus, setTargetCorpus] = useState('5000000');
+  const [lumpsum, setLumpsum] = useState(searchParams.get('lumpsum') || '0');
+  const [monthlySip, setMonthlySip] = useState(searchParams.get('amount') || '10000');
+  const [stepUpPct, setStepUpPct] = useState(searchParams.get('stepUp') || '0');
+  const [horizonYears, setHorizonYears] = useState(searchParams.get('years') || '10');
+  const [targetCorpus, setTargetCorpus] = useState('0');
 
-  // Built-in Risk Appetite State (works for both Leads & Clients!)
+  // Built-in Risk Appetite State (works for Walk-in, Leads & Clients!)
   const [riskCategory, setRiskCategory] = useState<ActiveRiskCategory>('Moderate');
-  const [expectedCagr, setExpectedCagr] = useState('10.5');
+  const [expectedCagr, setExpectedCagr] = useState(searchParams.get('rate') || '12');
   const [showRiskQuiz, setShowRiskQuiz] = useState(false);
   const [riskAnswers, setRiskAnswers] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -189,9 +206,20 @@ export default function PlannerPage() {
 
   // Sync URL query params
   useEffect(() => {
-    const qType = searchParams.get('relatedType');
+    const modeParam = searchParams.get('mode');
+    const qTypeParam = searchParams.get('relatedType');
     const qId = searchParams.get('relatedId');
-    if (qType === 'Lead' || qType === 'Client') setRelatedType(qType);
+    if (modeParam === 'quick') {
+      setRelatedType('WalkIn');
+      if (searchParams.get('name')) setWalkInName(searchParams.get('name') || '');
+      if (searchParams.get('amount') !== null) setMonthlySip(searchParams.get('amount') || '0');
+      if (searchParams.get('lumpsum') !== null) setLumpsum(searchParams.get('lumpsum') || '0');
+      if (searchParams.get('years')) setHorizonYears(searchParams.get('years') || '10');
+      if (searchParams.get('rate')) setExpectedCagr(searchParams.get('rate') || '12');
+      if (searchParams.get('stepUp') !== null) setStepUpPct(searchParams.get('stepUp') || '0');
+    } else if (qTypeParam === 'Lead' || qTypeParam === 'Client') {
+      setRelatedType(qTypeParam);
+    }
     if (qId) setRelatedId(qId);
   }, [searchParams]);
 
@@ -277,7 +305,10 @@ export default function PlannerPage() {
     selectedClient?.relationshipManagerId ||
     state.employees[0]?.id ||
     'EMP-03';
-  const entityName = selectedLead?.fullName || selectedClient?.fullName || 'Prospect';
+  const entityName =
+    relatedType === 'WalkIn'
+      ? walkInName.trim() || 'Valued Client'
+      : selectedLead?.fullName || selectedClient?.fullName || 'Valued Client';
 
   const handleApplyAndSaveRisk = async () => {
     const result = liveQuizResult;
@@ -364,8 +395,8 @@ export default function PlannerPage() {
   };
 
   const handleSaveAsGoal = () => {
-    if (!relatedId) {
-      toast.error('Select a Lead or Client first.');
+    if (relatedType === 'WalkIn' || !relatedId) {
+      toast.error('Select a saved Lead or Client to save this goal.');
       return;
     }
     const [y, m, d] = today.split('-').map(Number);
@@ -392,8 +423,8 @@ export default function PlannerPage() {
   };
 
   const handleCreateProposalTask = () => {
-    if (!relatedId) {
-      toast.error('Select a Lead or Client first.');
+    if (relatedType === 'WalkIn' || !relatedId) {
+      toast.error('Select a saved Lead or Client to schedule a task.');
       return;
     }
     const created = addTask({
@@ -451,8 +482,8 @@ export default function PlannerPage() {
 
   const handleDownloadProposalPdf = () => {
     downloadSipProposalPdf({
-      recordType: relatedType,
-      recordId: relatedId || 'PROSPECT',
+      recordType: relatedType === 'Lead' ? 'Lead' : 'Client',
+      recordId: relatedId || 'WALKIN',
       recipientName: entityName,
       segment: (selectedLead || selectedClient)?.segment || 'Retail',
       goalName: goalName.trim() || `${goalCategory} SIP Plan`,
@@ -502,22 +533,24 @@ export default function PlannerPage() {
               <FileDown className="w-3.5 h-3.5" />
               Download Clean PDF
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                navigate(
-                  relatedType === 'Client' && relatedId
-                    ? `/clients/${relatedId}`
-                    : relatedId
-                    ? `/leads?highlight=${relatedId}`
-                    : '/leads'
-                )
-              }
-            >
-              <span>Open {relatedType}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Button>
+            {relatedType !== 'WalkIn' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  navigate(
+                    relatedType === 'Client' && relatedId
+                      ? `/clients/${relatedId}`
+                      : relatedId
+                      ? `/leads?highlight=${relatedId}`
+                      : '/leads'
+                  )
+                }
+              >
+                <span>Open {relatedType}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Button>
+            )}
           </div>
         }
       />
@@ -530,42 +563,58 @@ export default function PlannerPage() {
             <NativeSelect
               value={relatedType}
               onChange={(e) => {
-                const nextType = e.target.value as 'Lead' | 'Client';
+                const nextType = e.target.value as 'WalkIn' | 'Lead' | 'Client';
                 setRelatedType(nextType);
                 setRelatedId(
                   nextType === 'Client'
                     ? state.clients[0]?.id || ''
-                    : state.leads[0]?.id || ''
+                    : nextType === 'Lead'
+                    ? state.leads[0]?.id || ''
+                    : ''
                 );
               }}
             >
-              <option value="Lead">Lead (New Prospect)</option>
-              <option value="Client">Existing Client</option>
+              <option value="WalkIn">Walk-in / Quick Client</option>
+              <option value="Lead">Saved Lead</option>
+              <option value="Client">Saved Client</option>
             </NativeSelect>
           </div>
           <div>
-            <FieldLabel>Select {relatedType}</FieldLabel>
-            <NativeSelect value={relatedId} onChange={(e) => setRelatedId(e.target.value)}>
-              {relatedType === 'Client' ? (
-                state.clients.length === 0 ? (
-                  <option value="">No clients yet</option>
-                ) : (
-                  state.clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.fullName} ({c.id})
-                    </option>
-                  ))
-                )
-              ) : state.leads.length === 0 ? (
-                <option value="">No leads yet</option>
-              ) : (
-                state.leads.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.fullName} ({l.id})
-                  </option>
-                ))
-              )}
-            </NativeSelect>
+            {relatedType === 'WalkIn' ? (
+              <>
+                <FieldLabel>Client Name (for PDF)</FieldLabel>
+                <Input
+                  value={walkInName}
+                  onChange={(e) => setWalkInName(e.target.value)}
+                  placeholder="Enter client name"
+                />
+              </>
+            ) : (
+              <>
+                <FieldLabel>Select {relatedType}</FieldLabel>
+                <NativeSelect value={relatedId} onChange={(e) => setRelatedId(e.target.value)}>
+                  {relatedType === 'Client' ? (
+                    state.clients.length === 0 ? (
+                      <option value="">No clients yet</option>
+                    ) : (
+                      state.clients.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.fullName} ({c.id})
+                        </option>
+                      ))
+                    )
+                  ) : state.leads.length === 0 ? (
+                    <option value="">No leads yet</option>
+                  ) : (
+                    state.leads.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.fullName} ({l.id})
+                      </option>
+                    ))
+                  )}
+                </NativeSelect>
+              </>
+            )}
           </div>
           <div>
             <FieldLabel>Goal Name</FieldLabel>
@@ -1029,19 +1078,19 @@ export default function PlannerPage() {
                   Save on Lead
                 </Button>
               )}
-              {!isReviewer && (
+              {relatedType !== 'WalkIn' && !isReviewer && (
                 <Button variant="outline" size="sm" onClick={handleLogProposalOnRecord}>
                   <Send className="w-3.5 h-3.5 text-[#12A89D]" />
                   {relatedType === 'Lead' ? 'Mark Shared on Lead' : 'Log on Client'}
                 </Button>
               )}
-              {!isReviewer && (
+              {relatedType !== 'WalkIn' && !isReviewer && (
                 <Button variant="outline" size="sm" onClick={handleSaveAsGoal}>
                   <Target className="w-3.5 h-3.5 text-[#12A89D]" />
                   Save Goal
                 </Button>
               )}
-              {!isReviewer && (
+              {relatedType !== 'WalkIn' && !isReviewer && (
                 <Button variant="outline" size="sm" onClick={handleCreateProposalTask}>
                   <ClipboardPlus className="w-3.5 h-3.5 text-[#2563EB]" />
                   Follow-up Task

@@ -8,7 +8,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
 async function bootstrap() {
-  const { app } = createServerApp({ seedDemo: false });
+  const { app } = createServerApp({ seedDemo: false, requireCommonLogin: true });
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

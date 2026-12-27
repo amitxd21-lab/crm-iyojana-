@@ -2,8 +2,9 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'sonner';
-import { CRMProvider } from '@/src/context/CRMContext';
+import { CRMProvider, useCRM } from '@/src/context/CRMContext';
 import { AppShell } from '@/src/components/layout/AppShell';
+import { LoginPage } from '@/src/components/auth/LoginPage';
 
 const DashboardPage = lazy(() => import('@/src/pages/DashboardPage'));
 const LeadsPage = lazy(() => import('@/src/pages/LeadsPage'));
@@ -85,6 +86,7 @@ function AnimatedRoutes() {
 
 function RootRouter() {
   const location = useLocation();
+  const { authChecking, authLocked, isAuthenticated } = useCRM();
   if (location.pathname.startsWith('/reschedule/')) {
     return (
       <Suspense fallback={<RouteLoader />}>
@@ -93,6 +95,16 @@ function RootRouter() {
         </Routes>
       </Suspense>
     );
+  }
+  if (authChecking) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-[#F4F7FB] dark:bg-[#0B1320] text-xs text-slate-500">
+        Loading iYojana CRM...
+      </div>
+    );
+  }
+  if (authLocked && !isAuthenticated) {
+    return <LoginPage />;
   }
   return (
     <AppShell>

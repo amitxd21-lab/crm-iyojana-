@@ -7,12 +7,12 @@ import {
   type Auth,
 } from 'firebase/auth';
 
-const firebaseConfigModules: Record<string, { default: FirebaseOptions }> =
-  typeof (import.meta as unknown as { glob?: unknown }).glob === 'function'
-    ? import.meta.glob<{ default: FirebaseOptions }>('../../firebase-applet-config.json', { eager: true })
-    : {};
+import firebaseConfig from '../../firebase-applet-config.json';
+
 const resolvedFirebaseConfig: FirebaseOptions | null =
-  Object.values(firebaseConfigModules)[0]?.default ?? null;
+  firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId
+    ? (firebaseConfig as FirebaseOptions)
+    : null;
 
 export function isGoogleWorkspaceConfigAvailable(): boolean {
   return Boolean(resolvedFirebaseConfig?.apiKey && resolvedFirebaseConfig?.projectId);

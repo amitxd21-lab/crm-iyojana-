@@ -800,7 +800,7 @@ export default function ClientsPage() {
               <>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
                   <Upload className="w-3.5 h-3.5" />
-                  Import Excel/CSV
+                  Import PDF / Excel
                 </Button>
                 <Button
                   variant="accent"

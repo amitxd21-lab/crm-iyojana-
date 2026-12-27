@@ -138,6 +138,19 @@ import { DEFAULT_MF_SCHEME_AUM_RANGES } from '../lib/migrations.ts';
 export interface ServerAppOptions {
   dbPath?: string;
   seedDemo?: boolean;
+  requireCommonLogin?: boolean;
+}
+
+const DEFAULT_COMMON_LOGIN_USERNAME = 'IYOJANA';
+// Salted scrypt hash stored server-side only (overridden anytime by process.env.CRM_LOGIN_PASSWORD)
+const DEFAULT_COMMON_LOGIN_SCRYPT_HASH =
+  'scrypt:a07accb62358585439740c7d9374dbc1:b5c0b2cec9eb2bc82664184d9c926ad928c9b310770eb684e40553a399ea59d4f8f554efcc329a746973d92d7fac864e13dc6abb92c95b3300b62af633a9883c';
+
+function timingSafeTextEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function nowTimeIST(): string {
@@ -178,9 +191,13 @@ function nextSequentialId(prefix: string, existingIds: string[], minStart: numbe
   return `${prefix}-${maxNum + 1}`;
 }
 
-export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean }) {
+export function createApiRouter(
+  db: CRMDatabase,
+  options?: { seedDemo?: boolean; requireCommonLogin?: boolean }
+) {
   const api = express.Router();
   api.use(express.json({ limit: '10mb' }));
+  const requireCommonLogin = Boolean(options?.requireCommonLogin);
 
   const requireActor = (req: Request, res: Response): SessionActor | null => {
     const state = db.loadState();
@@ -209,9 +226,12 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
   api.get('/auth/status', (_req: Request, res: Response) => {
     const state = db.loadState();
     const credentialIds = new Set(db.getCredentialEmployeeIds());
-    const authLocked = credentialIds.size > 0 || Boolean(process.env.ADMIN_PASSCODE?.trim());
+    const commonLoginEnabled = requireCommonLogin || Boolean(process.env.CRM_LOGIN_PASSWORD?.trim());
+    const authLocked =
+      commonLoginEnabled || credentialIds.size > 0 || Boolean(process.env.ADMIN_PASSCODE?.trim());
     res.json({
       authLocked,
+      commonLoginEnabled,
       needsSetup: !authLocked,
       adminPasscodeConfigured: Boolean(process.env.ADMIN_PASSCODE?.trim()),
       employees: state.employees.map((e) => ({
@@ -303,11 +323,12 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
 
   api.post('/auth/login', (req: Request, res: Response) => {
     const state = db.loadState();
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const employeeId = typeof req.body?.employeeId === 'string' ? req.body.employeeId.trim() : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const rateKey = `${ip}|${email || employeeId || 'anon'}`;
+    const rateKey = `${ip}|${username.toLowerCase() || email || employeeId || 'anon'}`;
     const now = Date.now();
     const attempt = loginAttempts.get(rateKey);
     if (attempt && now < attempt.resetAt && attempt.count >= LOGIN_MAX_ATTEMPTS) {
@@ -317,7 +338,16 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
       return;
     }
 
-    const emp = state.employees.find(
+    const expectedCommonUser = (process.env.CRM_LOGIN_USERNAME?.trim() || DEFAULT_COMMON_LOGIN_USERNAME).toUpperCase();
+    const envCommonPassword = process.env.CRM_LOGIN_PASSWORD?.trim();
+    const isCommonAttempt = username.length > 0;
+    const commonUserMatches =
+      username.length > 0 && timingSafeTextEqual(username.toUpperCase(), expectedCommonUser);
+    const commonPassMatches = envCommonPassword
+      ? timingSafeTextEqual(password, envCommonPassword)
+      : verifyPasswordScrypt(password, DEFAULT_COMMON_LOGIN_SCRYPT_HASH);
+
+    let emp = state.employees.find(
       (e) =>
         e.isActive &&
         ((employeeId && e.id === employeeId) || (email && e.email.toLowerCase() === email))
@@ -326,9 +356,18 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
     const adminPasscode = process.env.ADMIN_PASSCODE?.trim();
 
     let authenticated = false;
-    if (emp && cred && verifyPasswordScrypt(password, cred.passwordHash)) {
+    if (commonUserMatches && commonPassMatches) {
+      // Common workspace login: allow selected active team member, defaulting to Admin (EMP-08)
+      if (!emp) {
+        emp =
+          state.employees.find((e) => e.isActive && e.id === 'EMP-08') ||
+          state.employees.find((e) => e.isActive && e.accessRole === 'Admin') ||
+          state.employees.find((e) => e.isActive);
+      }
+      authenticated = Boolean(emp);
+    } else if (!isCommonAttempt && emp && cred && verifyPasswordScrypt(password, cred.passwordHash)) {
       authenticated = true;
-    } else if (emp && !cred && emp.accessRole === 'Admin' && adminPasscode && password === adminPasscode) {
+    } else if (!isCommonAttempt && emp && !cred && emp.accessRole === 'Admin' && adminPasscode && timingSafeTextEqual(password, adminPasscode)) {
       authenticated = true;
     }
 
@@ -339,7 +378,7 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
         resetAt: attempt && now < attempt.resetAt ? attempt.resetAt : now + LOGIN_WINDOW_MS,
       });
       res.status(401).json({
-        error: 'Invalid credentials. Please check your email/account and password, or contact an Administrator.',
+        error: 'Invalid username or password. Please try again.',
       });
       return;
     }
@@ -352,7 +391,7 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
       branch: emp.branch,
     };
     const token = issueSessionToken(actor);
-    res.json({ actor, token, mustChangePassword: Boolean(cred?.mustChangePassword) });
+    res.json({ actor, token, mustChangePassword: Boolean(!commonUserMatches && cred?.mustChangePassword) });
   });
 
   api.post('/auth/logout', (_req: Request, res: Response) => {
@@ -371,7 +410,12 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
       res.json({ actor: existingActor, token: issueSessionToken(existingActor) });
       return;
     }
-    if (db.hasAnyCredentials() || Boolean(process.env.ADMIN_PASSCODE?.trim())) {
+    if (
+      requireCommonLogin ||
+      Boolean(process.env.CRM_LOGIN_PASSWORD?.trim()) ||
+      db.hasAnyCredentials() ||
+      Boolean(process.env.ADMIN_PASSCODE?.trim())
+    ) {
       res.status(401).json({
         error: 'Password authentication is active. Please sign in via /api/auth/login.',
         requiresLogin: true,
@@ -395,7 +439,12 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
   });
 
   api.post('/session', (req: Request, res: Response) => {
-    if (db.hasAnyCredentials() || Boolean(process.env.ADMIN_PASSCODE?.trim())) {
+    if (
+      requireCommonLogin ||
+      Boolean(process.env.CRM_LOGIN_PASSWORD?.trim()) ||
+      db.hasAnyCredentials() ||
+      Boolean(process.env.ADMIN_PASSCODE?.trim())
+    ) {
       res.status(401).json({
         error: 'Passwordless profile switching is disabled once credentials are configured. Use /api/auth/login.',
         requiresLogin: true,
@@ -2272,6 +2321,22 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
     const product: Product = { ...req.body, id: req.params.id };
     db.withTransaction(() => db.upsertProductTx(product));
     res.json({ product });
+  });
+
+  api.delete('/products/:id', (req: Request, res: Response) => {
+    const actor = getActor(req, res);
+    if (actor.accessRole !== 'Admin' && actor.accessRole !== 'Manager') {
+      res.status(403).json({ error: 'Only Admin or Manager roles can delete products.' });
+      return;
+    }
+    const state = db.loadState();
+    const existing = state.products.find((p) => p.id === req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    db.withTransaction(() => db.deleteProductTx(existing.id));
+    res.json({ deletedId: existing.id });
   });
 
   api.post('/business-goals', (req: Request, res: Response) => {
@@ -4416,6 +4481,22 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
     res.json({ partner });
   });
 
+  api.delete('/partners/:id', (req: Request, res: Response) => {
+    const actor = getActor(req, res);
+    if (actor.accessRole !== 'Admin' && actor.accessRole !== 'Manager') {
+      res.status(403).json({ error: 'Only Admin can delete Partner Master entries.' });
+      return;
+    }
+    const state = db.loadState();
+    const existing = (state.partners || []).find((p) => p.id === req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Partner not found.' });
+      return;
+    }
+    db.withTransaction(() => db.deletePartnerTx(existing.id));
+    res.json({ deletedId: existing.id });
+  });
+
   api.post('/partner-onboardings', (req: Request, res: Response) => {
     const actor = getActor(req, res);
     if (!canModifyCrmRecord(actor)) {
@@ -4533,6 +4614,22 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
     res.json({ basket: updated });
   });
 
+  api.delete('/baskets/:id', (req: Request, res: Response) => {
+    const actor = getActor(req, res);
+    if (!canModifyCrmRecord(actor)) {
+      res.status(403).json({ error: 'Reviewers cannot delete approved baskets.' });
+      return;
+    }
+    const state = db.loadState();
+    const existing = (state.approvedBaskets || []).find((b) => b.id === req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Approved basket not found.' });
+      return;
+    }
+    db.withTransaction(() => db.deleteApprovedBasketTx(existing.id));
+    res.json({ deletedId: existing.id });
+  });
+
   api.post('/doc-templates', (req: Request, res: Response) => {
     const actor = getActor(req, res);
     if (actor.accessRole !== 'Admin' && actor.accessRole !== 'Manager') {
@@ -4570,6 +4667,22 @@ export function createApiRouter(db: CRMDatabase, options?: { seedDemo?: boolean 
     const updated: DocumentationChecklistTemplate = { ...existing, ...req.body, id: existing.id };
     db.withTransaction(() => db.upsertDocTemplateTx(updated));
     res.json({ template: updated });
+  });
+
+  api.delete('/doc-templates/:id', (req: Request, res: Response) => {
+    const actor = getActor(req, res);
+    if (actor.accessRole !== 'Admin' && actor.accessRole !== 'Manager') {
+      res.status(403).json({ error: 'Only Admin can delete documentation checklist templates.' });
+      return;
+    }
+    const state = db.loadState();
+    const existing = (state.docTemplates || []).find((d) => d.id === req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Documentation template not found.' });
+      return;
+    }
+    db.withTransaction(() => db.deleteDocTemplateTx(existing.id));
+    res.json({ deletedId: existing.id });
   });
 
   // ---------- Connected iYojana AI Operations Assistant API ----------
@@ -5748,7 +5861,13 @@ export function createServerApp(options: ServerAppOptions = {}) {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
-  app.use('/api', createApiRouter(db, { seedDemo: options.seedDemo }));
+  app.use(
+    '/api',
+    createApiRouter(db, {
+      seedDemo: options.seedDemo,
+      requireCommonLogin: options.requireCommonLogin,
+    })
+  );
   app.use('/api', (err: Error, _req: Request, res: Response, _next: express.NextFunction) => {
     if (err instanceof SyntaxError && 'body' in err) {
       res.status(400).json({ error: 'Malformed JSON request body.' });

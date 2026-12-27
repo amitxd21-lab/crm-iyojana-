@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Pencil, Sliders } from 'lucide-react';
+import { Plus, Pencil, Sliders, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
 import { InsuranceSubCategory, PRODUCT_CATEGORIES, Product, ProductCategory } from '@/src/types/crm';
 import {
   Button,
   Card,
+  EmptyState,
   FieldLabel,
   Input,
   ModalDialog,
@@ -17,11 +18,13 @@ import {
 import { formatINRCompact } from '@/src/lib/formatters';
 
 export default function ProductsPage() {
-  const { state, activeActor, addProduct, updateProduct, updateSettings } = useCRM();
+  const { state, activeActor, addProduct, updateProduct, deleteProduct, updateSettings } = useCRM();
   const isReviewer = activeActor.accessRole === 'Reviewer';
   const [catFilter, setCatFilter] = useState<string>('ALL');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [nifModalOpen, setNifModalOpen] = useState(false);
 
   const [nifName, setNifName] = useState(state.settings.nifDisplayName);
@@ -121,6 +124,20 @@ export default function ProductsPage() {
     toast.success('Updated configurable NIF category definition.');
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteProduct(deleteTarget.id);
+      toast.success(`Deleted product ${deleteTarget.name}.`);
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to delete product.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -180,73 +197,96 @@ export default function ProductsPage() {
       </div>
 
       {/* Product Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filteredProducts.map((prod) => {
-          const stats = productMetrics.get(prod.name) || { aum: 0, clients: new Set() };
-          return (
-            <Card key={prod.id} className="p-5 flex flex-col justify-between space-y-4">
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] font-mono-num text-[#12A89D] font-medium">
-                      {prod.code} · {prod.category}
-                      {prod.subCategory ? ` / ${prod.subCategory}` : ''}
+      {filteredProducts.length === 0 ? (
+        <Card className="p-6">
+          <EmptyState
+            title={catFilter === 'ALL' ? 'No products added yet' : `No ${catFilter} products yet`}
+            description="Add your mutual fund, SIP, PMS, SIF, insurance, or fixed deposit products here so your team can pick them in proposals and investments."
+            actionLabel={isReviewer ? undefined : 'Add Product'}
+            onAction={isReviewer ? undefined : () => openModal()}
+          />
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredProducts.map((prod) => {
+            const stats = productMetrics.get(prod.name) || { aum: 0, clients: new Set() };
+            return (
+              <Card key={prod.id} className="p-5 flex flex-col justify-between space-y-4">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-mono-num text-[#12A89D] font-medium">
+                        {prod.code} · {prod.category}
+                        {prod.subCategory ? ` / ${prod.subCategory}` : ''}
+                      </div>
+                      <h2 className="text-base font-semibold text-[#14243A] dark:text-white font-display mt-0.5">
+                        {prod.name}
+                      </h2>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">{prod.provider}</div>
                     </div>
-                    <h2 className="text-base font-semibold text-[#14243A] dark:text-white font-display mt-0.5">
-                      {prod.name}
-                    </h2>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">{prod.provider}</div>
+                    {!isReviewer && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openModal(prod)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-[#12A89D] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          title="Edit Product"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(prod)}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                          title="Delete Product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  {!isReviewer && (
-                    <button
-                      type="button"
-                      onClick={() => openModal(prod)}
-                      className="p-1.5 rounded-md text-slate-400 hover:text-[#12A89D] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                      title="Edit Product"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+
+                  {prod.description && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">
+                      {prod.description}
+                    </p>
                   )}
                 </div>
 
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">
-                  {prod.description}
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Min Ticket</span>
-                  <span className="font-mono-num font-semibold">{formatINRCompact(prod.minInvestment)}</span>
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Min Ticket</span>
+                    <span className="font-mono-num font-semibold">{formatINRCompact(prod.minInvestment)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Fee / Commission</span>
+                    <span className="font-medium text-right max-w-[60%] truncate">{prod.feeStructure || '—'}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">AUM · Clients</span>
+                    <span className="font-mono-num font-semibold text-[#12A89D]">
+                      {formatINRCompact(stats.aum)} · {stats.clients.size} clients
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-slate-500">Risk: {prod.riskProfile}</span>
+                    <SemanticStatus
+                      label={prod.isActive ? 'Active' : 'Inactive'}
+                      tone={prod.isActive ? 'green' : 'neutral'}
+                    />
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Fee / Commission</span>
-                  <span className="font-medium text-right max-w-[60%] truncate">{prod.feeStructure}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Demo AUM · Clients</span>
-                  <span className="font-mono-num font-semibold text-[#12A89D]">
-                    {formatINRCompact(stats.aum)} · {stats.clients.size} clients
-                  </span>
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-slate-500">Risk: {prod.riskProfile}</span>
-                  <SemanticStatus
-                    label={prod.isActive ? 'Active' : 'Inactive'}
-                    tone={prod.isActive ? 'green' : 'neutral'}
-                  />
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {/* Add / Edit Product Modal */}
       <ModalDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        title={editing ? `Edit Product · ${editing.code}` : 'Add Demo Product'}
+        title={editing ? `Edit Product · ${editing.code}` : 'Add Product'}
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setFormOpen(false)}>Cancel</Button>
@@ -339,6 +379,39 @@ export default function ProductsPage() {
             <Textarea rows={3} value={nifNote} onChange={(e) => setNifNote(e.target.value)} />
           </div>
         </form>
+      </ModalDialog>
+      {/* Delete Product Confirmation Modal */}
+      <ModalDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete Product"
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.name}" (${deleteTarget.code}) from Product Master? Existing client investments using this product name will remain untouched.`
+            : undefined
+        }
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting...' : 'Delete Product'}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          This removes the product from the catalog immediately.
+        </p>
       </ModalDialog>
     </div>
   );

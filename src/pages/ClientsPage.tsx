@@ -16,6 +16,7 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
+  Trash2,
   Upload,
   Users,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ import {
   EmptyState,
   FieldLabel,
   Input,
+  ModalDialog,
   NativeSelect,
   PageHeader,
   SemanticStatus,
@@ -154,6 +156,7 @@ export default function ClientsPage() {
     getEmployeeName,
     bulkUpdateClients,
     archiveClient,
+    deleteClient,
     updateSettings,
   } = useCRM();
   const navigate = useNavigate();
@@ -189,6 +192,7 @@ export default function ClientsPage() {
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
 
   const [exportScope, setExportScope] = useState<ExportScope>('filtered');
 
@@ -2164,6 +2168,17 @@ export default function ClientsPage() {
                                     <Pencil className="w-3.5 h-3.5" />
                                   </Button>
                                 )}
+                                {canBulkManage && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setDeleteTarget(client)}
+                                    title="Delete Client"
+                                    className="h-7 px-2 text-[#DC2626] hover:text-[#B91C1C] hover:bg-red-50 dark:hover:bg-red-950/40"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -2440,6 +2455,41 @@ export default function ClientsPage() {
         onOpenChange={setImportOpen}
         defaultModule="Clients"
       />
+
+      {/* Delete Client Confirmation Modal */}
+      <ModalDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete Client?"
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                if (!deleteTarget) return;
+                const name = deleteTarget.fullName;
+                const id = deleteTarget.id;
+                deleteClient(id);
+                setSelectedIds((prev) => prev.filter((x) => x !== id));
+                setDeleteTarget(null);
+                toast.success(`Deleted client "${name}" (${id}).`);
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete Client
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Permanently delete <strong>{deleteTarget?.fullName}</strong> (<span className="font-mono-num">{deleteTarget?.id}</span>) and all linked investments, goals, tasks, and notes? This cannot be undone.
+        </p>
+      </ModalDialog>
     </div>
   );
 }

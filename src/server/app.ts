@@ -1167,6 +1167,14 @@ export function createApiRouter(
       res.status(404).json({ error: 'Client not found.' });
       return;
     }
+    const permanent = String(req.query.permanent || '').toLowerCase() === 'true';
+    if (permanent) {
+      db.withTransaction(() => {
+        db.deleteClientTx(existing.id);
+      });
+      res.json({ deleted: true, permanent: true, clientId: existing.id });
+      return;
+    }
     const today = getTodayISO_IST();
     db.withTransaction(() => {
       const archived = {
@@ -5554,8 +5562,14 @@ export function createApiRouter(
     const state = db.loadState();
     const shared = Boolean(state.settings.sharedTeamVisibility);
     const targetClient = state.clients.find((c) => c.id === clientId);
-    if (!targetClient || !canAccessClient(actor, targetClient, shared)) {
-      res.status(403).json({ error: 'Client not found or unauthorized for this calendar link.' });
+    const targetLead = !targetClient ? state.leads.find((l) => l.id === clientId) : undefined;
+    if (targetClient) {
+      if (!canAccessClient(actor, targetClient, shared)) {
+        res.status(403).json({ error: 'Client not found or unauthorized for this calendar link.' });
+        return;
+      }
+    } else if (!targetLead) {
+      res.status(403).json({ error: 'Client or Lead not found or unauthorized for this calendar link.' });
       return;
     }
     const existing = db.getGoogleEventLinkByDedupe(dedupeKey);

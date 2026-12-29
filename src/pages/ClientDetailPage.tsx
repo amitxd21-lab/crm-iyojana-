@@ -25,6 +25,8 @@ import {
   FileDown,
   Mail,
   MessageCircle,
+  Trash2,
+  UserCog,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
@@ -94,6 +96,7 @@ import {
   renderWhatsAppTemplate,
   WHATSAPP_TEMPLATES,
 } from '@/src/lib/whatsappTemplates';
+import { syncRecordBirthdayToRmCalendar } from '@/src/lib/googleWorkspace';
 import { cn } from '@/src/lib/utils';
 
 export default function ClientDetailPage() {
@@ -112,6 +115,8 @@ export default function ClientDetailPage() {
     getClientName,
     updateClient,
     archiveClient,
+    deleteClient,
+    authorizedFetch,
     addClientActivity,
     uploadClientDocument,
     addTask,
@@ -126,6 +131,14 @@ export default function ClientDetailPage() {
   const client = state.clients.find((c) => c.id === clientId);
   const today = getTodayISO_IST();
   const isReviewer = activeActor.accessRole === 'Reviewer';
+  const canDeleteClient =
+    activeActor.accessRole === 'Admin' || activeActor.accessRole === 'Manager';
+
+  const [changeRmOpen, setChangeRmOpen] = useState(false);
+  const [nextRmId, setNextRmId] = useState('');
+  const [syncBdayOnRmChange, setSyncBdayOnRmChange] = useState(true);
+  const [savingRm, setSavingRm] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editDefaultTab, setEditDefaultTab] = useState<
@@ -457,6 +470,20 @@ export default function ClientDetailPage() {
                   style={{ backgroundColor: rmColor }}
                 />
                 <strong style={{ color: rmColor }}>{getEmployeeName(client.assignments.primaryRmId)}</strong>
+                {!isReviewer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNextRmId(client.assignments.primaryRmId || state.employees[0]?.id || 'EMP-03');
+                      setSyncBdayOnRmChange(true);
+                      setChangeRmOpen(true);
+                    }}
+                    className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-medium text-[#12A89D] hover:bg-[#12A89D]/10 cursor-pointer"
+                  >
+                    <UserCog className="w-3 h-3" />
+                    Change RM
+                  </button>
+                )}
               </span>
               <span>·</span>
               <span>KYC: <strong>{client.kycDetails.kycStatus}</strong></span>
@@ -559,6 +586,16 @@ export default function ClientDetailPage() {
                 <Sparkles className="w-3.5 h-3.5" />
                 Run Rules Check
               </Button>
+              {canDeleteClient && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Client
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -2447,6 +2484,156 @@ export default function ClientDetailPage() {
             </div>
           )}
         </div>
+      </ModalDialog>
+
+      {/* Change Assigned RM + Update Birthday Alert Modal */}
+      <ModalDialog
+        open={changeRmOpen}
+        onOpenChange={setChangeRmOpen}
+        title="Change Assigned RM"
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" disabled={savingRm} onClick={() => setChangeRmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="accent"
+              size="sm"
+              disabled={savingRm || !nextRmId}
+              onClick={async () => {
+                if (!nextRmId) return;
+                setSavingRm(true);
+                try {
+                  const oldRmName = getEmployeeName(client.assignments.primaryRmId);
+                  const newRm = state.employees.find((e) => e.id === nextRmId);
+                  const newRmName = newRm?.name || nextRmId;
+                  const newRmGoogleEmail =
+                    state.googleAccounts?.find((a) => a.employeeId === nextRmId)?.registeredEmail ||
+                    newRm?.email;
+
+                  const updatedClient: Client = {
+                    ...client,
+                    relationshipManagerId: nextRmId,
+                    assignments: {
+                      ...client.assignments,
+                      primaryRmId: nextRmId,
+                    },
+                  };
+                  updateClient(
+                    updatedClient,
+                    `Assigned RM changed from ${oldRmName} to ${newRmName}.`,
+                    'Assignment'
+                  );
+
+                  if (syncBdayOnRmChange && client.dob) {
+                    const syncResult = await syncRecordBirthdayToRmCalendar({
+                      activeEmployeeId: activeActor.employeeId,
+                      recordType: 'Client',
+                      recordId: client.id,
+                      recordName: client.fullName,
+                      recordMobile: client.mobile,
+                      dob: client.dob,
+                      assignedRmName: newRmName,
+                      assignedRmEmail: newRmGoogleEmail,
+                      year: today.slice(0, 4),
+                      authorizedFetch,
+                    });
+                    if (syncResult.status === 'created' || syncResult.status === 'updated') {
+                      toast.success(`RM changed to ${newRmName}. ${syncResult.message}`);
+                    } else if (syncResult.status === 'not_connected') {
+                      toast.success(
+                        `RM changed to ${newRmName}. Connect Google Calendar in Masters & Settings to push the birthday alert.`
+                      );
+                    } else {
+                      toast.success(`RM changed to ${newRmName}.`);
+                    }
+                  } else {
+                    toast.success(`RM changed to ${newRmName}.`);
+                  }
+                  setChangeRmOpen(false);
+                } catch (err) {
+                  toast.error(
+                    err instanceof Error
+                      ? err.message === 'GOOGLE_TOKEN_EXPIRED'
+                        ? 'RM updated, but Google Calendar session expired. Reconnect in Masters & Settings to update the birthday alert.'
+                        : `RM updated, but birthday alert sync failed: ${err.message}`
+                      : 'Failed to update birthday alert.'
+                  );
+                  setChangeRmOpen(false);
+                } finally {
+                  setSavingRm(false);
+                }
+              }}
+            >
+              {savingRm ? 'Updating...' : 'Save RM & Update Alert'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div>
+            <FieldLabel required>Select New Assigned RM</FieldLabel>
+            <NativeSelect value={nextRmId} onChange={(e) => setNextRmId(e.target.value)}>
+              {state.employees
+                .filter((e) => e.isActive !== false)
+                .map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.name} ({emp.email})
+                  </option>
+                ))}
+            </NativeSelect>
+          </div>
+          {client.dob ? (
+            <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer bg-slate-50 dark:bg-[#0F1929] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
+              <input
+                type="checkbox"
+                checked={syncBdayOnRmChange}
+                onChange={(e) => setSyncBdayOnRmChange(e.target.checked)}
+                className="mt-0.5 accent-[#12A89D]"
+              />
+              <span>
+                Update Google Calendar birthday alert (DOB: <strong>{formatDateIN(client.dob)}</strong>) so the new RM receives the yearly reminder.
+              </span>
+            </label>
+          ) : (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              No Date of Birth saved for this client yet. Add DOB in Edit Full Profile to enable birthday alerts.
+            </p>
+          )}
+        </div>
+      </ModalDialog>
+
+      {/* Delete Client Confirmation Modal */}
+      <ModalDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title="Delete Client?"
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setConfirmDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                deleteClient(client.id);
+                setConfirmDeleteOpen(false);
+                toast.success(`Deleted client "${client.fullName}" (${client.id}).`);
+                navigate('/clients');
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete Client
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Permanently delete <strong>{client.fullName}</strong> (<span className="font-mono-num">{client.id}</span>) and all linked investments, goals, tasks, and notes? This cannot be undone.
+        </p>
       </ModalDialog>
     </div>
   );

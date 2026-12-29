@@ -1910,6 +1910,33 @@ export class CRMDatabase {
     this.upsertClientNormalizedTx(client);
   }
 
+  public deleteClientTx(clientId: string): void {
+    // Clean up child tables that reference client_id without ON DELETE CASCADE
+    const tablesWithClientId = [
+      'investments',
+      'revenues',
+      'client_reviews',
+      'partner_onboardings',
+      'approved_baskets',
+      'ai_goal_plans',
+      'meetings',
+      'communication_logs',
+      'google_event_links',
+      'insurance_policies',
+    ];
+    for (const table of tablesWithClientId) {
+      this.db.prepare(`DELETE FROM ${table} WHERE client_id = ?`).run(clientId);
+    }
+    this.db
+      .prepare('DELETE FROM insurance_payments WHERE proposal_id IN (SELECT id FROM insurance_proposals WHERE client_id = ?)')
+      .run(clientId);
+    this.db.prepare('DELETE FROM insurance_proposals WHERE client_id = ?').run(clientId);
+    this.db.prepare('DELETE FROM tasks WHERE related_type = ? AND related_id = ?').run('Client', clientId);
+    this.db.prepare('DELETE FROM financial_goals WHERE linked_type = ? AND linked_id = ?').run('Client', clientId);
+    // Cascading child tables (family_members, nominees, client_documents, client_history, mf_assessments, risk_assessments, sip_proposals) remove automatically
+    this.db.prepare('DELETE FROM clients WHERE id = ?').run(clientId);
+  }
+
   public upsertGoalTx(goal: FinancialGoal): void {
     this.db
       .prepare(

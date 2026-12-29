@@ -184,6 +184,7 @@ interface CRMContextValue {
   addClient: (client: Partial<Client> & { fullName?: string; firstName?: string }) => Client;
   updateClient: (client: Client, historyNote?: string, historyCategory?: ClientHistoryEntry['category']) => void;
   archiveClient: (clientId: string) => void;
+  deleteClient: (clientId: string) => void;
   addClientActivity: (clientId: string, activity: Omit<ActivityLog, 'id'>) => void;
   uploadClientDocument: (
     clientId: string,
@@ -1483,6 +1484,27 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
       ),
     }));
     void apiFetch(`/api/clients/${clientId}`, { method: 'DELETE' }).catch(() => undefined);
+  };
+
+  const deleteClient = (clientId: string) => {
+    setState((prev) => ({
+      ...prev,
+      clients: prev.clients.filter((c) => c.id !== clientId),
+      investments: prev.investments.filter((i) => i.clientId !== clientId),
+      revenues: prev.revenues.filter((r) => r.clientId !== clientId),
+      goals: prev.goals.filter((g) => !(g.linkedType === 'Client' && g.linkedId === clientId)),
+      tasks: prev.tasks.filter((t) => !(t.relatedType === 'Client' && t.relatedId === clientId)),
+      reviews: prev.reviews.filter((r) => r.clientId !== clientId),
+      partnerOnboardings: (prev.partnerOnboardings || []).filter((p) => p.clientId !== clientId),
+      approvedBaskets: (prev.approvedBaskets || []).filter((b) => b.clientId !== clientId),
+      aiGoalPlans: (prev.aiGoalPlans || []).filter((a) => a.clientId !== clientId),
+      meetings: (prev.meetings || []).filter((m) => m.clientId !== clientId),
+      communicationLogs: (prev.communicationLogs || []).filter((l) => l.clientId !== clientId),
+      googleEventLinks: (prev.googleEventLinks || []).filter((l) => l.clientId !== clientId),
+      riskAssessments: (prev.riskAssessments || []).filter((r) => r.clientId !== clientId),
+      sipProposals: (prev.sipProposals || []).filter((s) => s.clientId !== clientId),
+    }));
+    void apiFetch(`/api/clients/${clientId}?permanent=true`, { method: 'DELETE' }).catch(() => undefined);
   };
 
   const addClientActivity = (clientId: string, activity: Omit<ActivityLog, 'id'>) => {
@@ -2995,6 +3017,7 @@ export function CRMProvider({ children }: { children: React.ReactNode }) {
         addClient,
         updateClient,
         archiveClient,
+        deleteClient,
         addClientActivity,
         uploadClientDocument,
         bulkUpdateClients,

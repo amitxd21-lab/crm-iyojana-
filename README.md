@@ -27,6 +27,8 @@ This README is written as a complete onboarding & handover guide for any develop
 ├── firebase-applet-config.json       # Firebase web config (Google sign-in & Firestore Cloud Backup)
 ├── firebase-blueprint.json           # Firestore schema blueprint (CrmBackup & CrmBackupChunk)
 ├── firestore.rules                   # Deployed Firestore security rules (team-only cloud backups)
+├── security_spec.md                  # Firestore security invariants & adversarial test checklist
+├── eslint.config.js                  # ESLint flat config for linting firestore.rules
 ├── .env.example                      # Safe template of all supported env vars (no secrets)
 ├── data/
 │   └── iyojana_crm.db                # Local SQLite database (gitignored — do NOT commit real client data)
@@ -44,14 +46,18 @@ This README is written as a complete onboarding & handover guide for any develop
 │   │   ├── pdfImport.ts              # Text-based PDF parser (tabular & directory lines)
 │   │   ├── excelImport.ts            # .xlsx / .xls / .csv parser & validator
 │   │   ├── googleWorkspace.ts        # Google OAuth pop-up, Gmail & recurring Calendar sync
+│   │   ├── firebaseClient.ts         # Firebase App/Auth/Firestore init, connection check & error handler
+│   │   ├── cloudBackup.ts            # Chunked native Map/List Firestore backup, list, restore & delete
 │   │   ├── analytics.ts              # Dashboard KPIs & advisor split chart config
 │   │   ├── whatsappTemplates.ts      # Indian mobile formatter & Click-to-Chat templates
 │   │   └── migrations.ts             # Schema normalization & migrations
 │   ├── components/
 │   │   ├── auth/LoginPage.tsx        # Common team login screen
+│   │   ├── auth/AuthModal.tsx        # Team unlock modal (uses common login when enabled)
 │   │   ├── calculators/              # Standard SIP, Lumpsum, Goal Planning & SWP panels
 │   │   ├── import/ExcelImportModal.tsx # Shared PDF / Excel / CSV import modal (Clients & Leads)
 │   │   ├── layout/AppShell.tsx       # Sidebar, global search, command palette (Ctrl/Cmd+K), notifications
+│   │   ├── settings/CloudBackupCard.tsx # Free Firebase Firestore Cloud Backup & Restore UI card
 │   │   └── planner/                  # Saved SIP proposals panel
 │   ├── pages/                        # 23 module pages (Dashboard, Leads, Clients, Products, Partners, etc.)
 │   └── server/
@@ -107,16 +113,43 @@ This README is written as a complete onboarding & handover guide for any develop
 ## 5. Database, Backups & Republishing (IMPORTANT)
 
 - All live working data is stored locally in **`data/iyojana_crm.db`** (52 tables, SQLite WAL mode).
-- **Free Cloud Backup & Restore (Firebase Firestore)** is now connected inside **Masters & Settings**:
-  - Sign in with a verified iYojana office Google account (`amitxd21@gmail.com`, `amitadkhar123@gmail.com`, `supriyaa@iyojana.com`, `adityahirve95@gmail.com`, or `naikdevashree22@gmail.com`).
-  - Click **Save to Cloud Now** to store a chunked snapshot (`native Maps/Lists`, no JSON string blobs) in Firestore under `/crmBackups/{backupId}/chunks/{chunkId}`.
-  - Click **Restore** on any saved snapshot anytime (for example, after republishing or remixing the app).
-  - Existing **Backup JSON** / **Restore JSON** buttons remain available as an offline file backup option.
+- **How data is saved:**
+  - Every day-to-day edit saves automatically inside local **`data/iyojana_crm.db`** (SQLite WAL mode, 52 tables).
+  - **Firestore Cloud Backup is manual (on-demand snapshot):** opening **Masters & Settings → Free Cloud Backup & Restore**, signing in with a verified team Google account, and clicking **Save to Cloud Now** copies the full CRM state into Firestore as **native Maps & Lists** (not stringified JSON blobs).
+  - Each snapshot creates a header document at **`/crmBackups/{backupId}`** (`label`, `note`, `ownerEmail`, `status`, record counts, timestamps) and splits records into safe subcollection chunks at **`/crmBackups/{backupId}/chunks/{chunkId}`** (e.g., `settings_000`, `clients_000`, `leads_000`, up to 120 items and ~550 KB per chunk so it stays under Firestore's 1 MB document limit).
+  - Clicking **Restore** on any saved cloud backup replaces the local SQLite state with that snapshot. Existing **Backup JSON** / **Restore JSON** buttons remain available as an offline file backup option.
+- **How to view saved data inside Firebase Firestore:**
+  1. Open the Firestore Data console directly:
+     `https://console.firebase.google.com/project/fresh-cascade-8drm3/firestore/databases/ai-studio-iyojanacrm-4b82878f-3ef0-413c-8cf9-a8cbca748ff1/data`
+  2. (Or go to [Firebase Console](https://console.firebase.google.com) → project **`fresh-cascade-8drm3`** → **Build → Firestore Database** → select database **`ai-studio-iyojanacrm-4b82878f-3ef0-413c-8cf9-a8cbca748ff1`**.)
+  3. Click the **`crmBackups`** collection to see each saved snapshot header (`label`, `clientCount`, `leadCount`, `ownerEmail`, `status: "ready"`).
+  4. Click any backup ID (e.g., `bkp_...`) → open its **`chunks`** subcollection → click documents like `clients_000`, `leads_000`, or `settings_000` to inspect the individual CRM records inside `records` / `payloadMap`.
+  > Note: If you haven't clicked **Save to Cloud Now** yet inside **Masters & Settings**, the `crmBackups` collection will be empty.
+- **Security rules note:** `firestore.rules` restricts Cloud Backup access to the verified team emails listed below. Review and harden these rules in the Firebase console before sharing the app broadly.
 - **What survives vs. what can reset:**
   - Refreshing, closing the browser, or normal restarts on the same disk → **Local SQLite & Cloud Backups stay safe.**
   - Republishing to a fresh cloud container or remixing to a new account → **Local `data/iyojana_crm.db` can reset, but Firebase Cloud Backups and downloaded JSON backups let you restore everything in one click.**
   - Running `npm run clean` → **Deletes `dist/`, `server.js`, and `data/`!** Never run this on a live database.
 - **Recommended handover habit:** Click **Save to Cloud Now** (and optionally download **Backup JSON**) weekly and before every republish.
+
+---
+
+## 5A. Handover: Remixing & GitHub Access
+
+- **Authorized Team Google Accounts (Cloud Backup & App Team):**
+  - `amitadkhar123@gmail.com` (`EMP-08`, Admin)
+  - `supriyaa@iyojana.com` (`EMP-03`, Admin)
+  - `adityahirve95@gmail.com` (`EMP-07`, Advisor)
+  - `naikdevashree22@gmail.com` (`EMP-04`, Advisor)
+  - `amitxd21@gmail.com` (AI Studio / Firebase project owner)
+- **Sharing & Remixing in Google AI Studio:**
+  1. Open the **Share** panel in Google AI Studio.
+  2. Add all four office emails above and copy the share link.
+  3. Send them the link—each member can open the app and click **Remix** to make their own editable copy.
+  4. *Tip:* Always click **Save to Cloud Now** or download **Backup JSON** before remixing/republishing so data can be restored cleanly into the new copy (a remixed copy in another account will prompt to configure its own Firebase project if needed, while downloaded **Backup JSON / Restore JSON** always works anywhere).
+- **GitHub Handover Collaborator:**
+  - **GitHub Username to invite:** **`naikdevashree22-crypto`**
+  - To grant access: open **GitHub** in Google AI Studio to view/push the connected repository, then on GitHub go to **Settings → Collaborators → Add people** and invite **`naikdevashree22-crypto`**.
 
 ---
 

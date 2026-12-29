@@ -368,6 +368,7 @@ export async function createGoogleCalendarEvent(params: {
   endDateTime?: string; // RFC3339
   timeZone?: string;
   attendeeEmails?: string[];
+  sendUpdates?: 'all' | 'externalOnly' | 'none';
   reminderMinutesBefore?: number;
   recurrence?: string[];
   reminderOverrides?: Array<{ method: 'email' | 'popup'; minutes: number }>;
@@ -411,7 +412,8 @@ export async function createGoogleCalendarEvent(params: {
     };
   }
 
-  const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+  const qs = params.sendUpdates ? `?sendUpdates=${encodeURIComponent(params.sendUpdates)}` : '';
+  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events${qs}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${params.accessToken}`,
@@ -430,13 +432,17 @@ export async function createGoogleCalendarEvent(params: {
 export async function updateGoogleCalendarEvent(params: {
   accessToken: string;
   eventId: string;
+  sendUpdates?: 'all' | 'externalOnly' | 'none';
   patch: {
     summary?: string;
     description?: string;
     location?: string;
+    startDate?: string;
+    endDate?: string;
     startDateTime?: string;
     endDateTime?: string;
     timeZone?: string;
+    attendeeEmails?: string[];
   };
 }): Promise<GoogleCalendarEventItem> {
   const tz = params.patch.timeZone || 'Asia/Kolkata';
@@ -444,11 +450,28 @@ export async function updateGoogleCalendarEvent(params: {
   if (params.patch.summary !== undefined) body.summary = params.patch.summary;
   if (params.patch.description !== undefined) body.description = params.patch.description;
   if (params.patch.location !== undefined) body.location = params.patch.location;
-  if (params.patch.startDateTime) body.start = { dateTime: params.patch.startDateTime, timeZone: tz };
-  if (params.patch.endDateTime) body.end = { dateTime: params.patch.endDateTime, timeZone: tz };
+  if (params.patch.startDate) {
+    const start = params.patch.startDate;
+    let end = params.patch.endDate;
+    if (!end) {
+      const [y, m, d] = start.split('-').map(Number);
+      end = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    }
+    body.start = { date: start };
+    body.end = { date: end };
+  } else {
+    if (params.patch.startDateTime) body.start = { dateTime: params.patch.startDateTime, timeZone: tz };
+    if (params.patch.endDateTime) body.end = { dateTime: params.patch.endDateTime, timeZone: tz };
+  }
+  if (params.patch.attendeeEmails !== undefined) {
+    body.attendees = params.patch.attendeeEmails
+      .filter((e) => e && e.includes('@'))
+      .map((email) => ({ email: email.trim() }));
+  }
 
+  const qs = params.sendUpdates ? `?sendUpdates=${encodeURIComponent(params.sendUpdates)}` : '';
   const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(params.eventId)}`,
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(params.eventId)}${qs}`,
     {
       method: 'PATCH',
       headers: {
@@ -488,7 +511,7 @@ export const GOOGLE_CALENDAR_OPEN_URL = 'https://calendar.google.com/';
 
 /**
  * Builds parameters for an annual recurring all-day birthday reminder in Google Calendar
- * with BOTH an Email reminder and a Popup alert (9:00 AM on the birthday).
+ * with BOTH an Email reminder and a Popup alert.
  * Google's own servers fire these alerts automatically every year even when the CRM is closed.
  */
 export function buildBirthdayEventParams(params: {
@@ -497,6 +520,8 @@ export function buildBirthdayEventParams(params: {
   clientMobile?: string;
   dob: string; // YYYY-MM-DD
   year?: string;
+  recordLabel?: 'Client' | 'Lead';
+  rmName?: string;
 }): {
   summary: string;
   description: string;
@@ -508,13 +533,12 @@ export function buildBirthdayEventParams(params: {
   const mmdd = params.dob?.slice(5, 10);
   if (!mmdd || !/^\d{2}-\d{2}$/.test(mmdd)) return null;
   const targetYear = params.year || String(new Date().getFullYear());
-  // For all-day Google Calendar events, 0 minutes = midnight; to remind at 9:00 AM the morning of the birthday,
-  // Google treats positive minutes as before midnight — or we set 1 day before at 9 AM (-540 = invalid, so 900 mins = 9 AM day prior)
-  // AND 0 mins (midnight start). Wait: Google Calendar allows 0..40320 minutes BEFORE start (00:00).
-  // Setting 900 minutes before = 9:00 AM the day before (prep time), and 0 minutes = morning-of alert.
+  const kind = params.recordLabel || 'Client';
   return {
     summary: `Birthday: ${params.clientName} (iYojana CRM)`,
-    description: `Client Birthday Reminder\nClient: ${params.clientName} (${params.clientId})${
+    description: `${kind} Birthday Reminder\n${kind}: ${params.clientName} (${params.clientId})${
+      params.rmName ? `\nAssigned RM: ${params.rmName}` : ''
+    }${
       params.clientMobile ? `\nMobile: ${params.clientMobile}` : ''
     }\nOpen iYojana CRM to send a 1-click WhatsApp or Gmail birthday greeting.`,
     isAllDay: true,
@@ -527,4 +551,122 @@ export function buildBirthdayEventParams(params: {
     ],
   };
 }
+
+/**
+ * Creates or updates a yearly recurring birthday event on Google Calendar and invites
+ * the assigned RM's email if different from the currently signed-in Google account.
+ * Returns { status: 'created' | 'updated' | 'skipped' | 'not_connected', message }.
+ */
+export async function syncRecordBirthdayToRmCalendar(params: {
+  activeEmployeeId: string;
+  recordType: 'Client' | 'Lead';
+  recordId: string;
+  recordName: string;
+  recordMobile?: string;
+  dob?: string;
+  assignedRmName: string;
+  assignedRmEmail?: string;
+  year?: string;
+  authorizedFetch: (url: string, init?: RequestInit) => Promise<Response>;
+}): Promise<{
+  status: 'created' | 'updated' | 'skipped' | 'not_connected';
+  message: string;
+}> {
+  if (!params.dob || !/^\d{4}-\d{2}-\d{2}$/.test(params.dob)) {
+    return { status: 'skipped', message: 'No Date of Birth saved.' };
+  }
+  const sess = getGoogleSessionForEmployee(params.activeEmployeeId);
+  if (!sess || isGoogleSessionExpired(sess) || !sess.calendarGranted) {
+    return {
+      status: 'not_connected',
+      message: 'Sign in with Google Calendar in Masters & Settings to push the birthday alert.',
+    };
+  }
+
+  const targetYear = params.year || String(new Date().getFullYear());
+  const ev = buildBirthdayEventParams({
+    clientId: params.recordId,
+    clientName: params.recordName,
+    clientMobile: params.recordMobile,
+    dob: params.dob,
+    year: targetYear,
+    recordLabel: params.recordType,
+    rmName: params.assignedRmName,
+  });
+  if (!ev) {
+    return { status: 'skipped', message: 'Invalid Date of Birth format.' };
+  }
+
+  const rmEmailClean = (params.assignedRmEmail || '').trim().toLowerCase();
+  const selfEmailClean = sess.googleEmail.trim().toLowerCase();
+  const needsInvite = Boolean(rmEmailClean && rmEmailClean.includes('@') && rmEmailClean !== selfEmailClean);
+  const attendeeEmails = needsInvite ? [rmEmailClean] : [];
+  const dedupeKey = `gcal-bday-${params.activeEmployeeId}-${params.recordId}-${targetYear}`;
+
+  const linksRes = await params.authorizedFetch('/api/google-event-links');
+  const existingLinks = linksRes.ok
+    ? (((await linksRes.json()) as { links?: Array<{ id: string; dedupeKey: string; googleEventId: string; status: string }> }).links || [])
+    : [];
+  const existing = existingLinks.find((l) => l.dedupeKey === dedupeKey && l.status === 'active');
+
+  if (existing?.googleEventId) {
+    await updateGoogleCalendarEvent({
+      accessToken: sess.accessToken,
+      eventId: existing.googleEventId,
+      sendUpdates: needsInvite ? 'all' : 'none',
+      patch: {
+        summary: ev.summary,
+        description: ev.description,
+        startDate: ev.startDate,
+        attendeeEmails,
+      },
+    });
+    await params.authorizedFetch('/api/google-event-links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dedupeKey,
+        googleEventId: existing.googleEventId,
+        clientId: params.recordId,
+        eventKind: 'birthday',
+        occurrenceDate: ev.startDate,
+        summary: ev.summary,
+        allowUpdate: true,
+      }),
+    });
+    return {
+      status: 'updated',
+      message: needsInvite
+        ? `Updated birthday alert and invited ${params.assignedRmName} (${rmEmailClean}).`
+        : `Updated birthday reminder in your Google Calendar.`,
+    };
+  }
+
+  const created = await createGoogleCalendarEvent({
+    accessToken: sess.accessToken,
+    ...ev,
+    attendeeEmails: attendeeEmails.length > 0 ? attendeeEmails : undefined,
+    sendUpdates: needsInvite ? 'all' : undefined,
+  });
+  await params.authorizedFetch('/api/google-event-links', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      dedupeKey,
+      googleEventId: created.id,
+      clientId: params.recordId,
+      eventKind: 'birthday',
+      occurrenceDate: ev.startDate,
+      summary: ev.summary,
+      allowUpdate: true,
+    }),
+  });
+  return {
+    status: 'created',
+    message: needsInvite
+      ? `Added birthday reminder and invited ${params.assignedRmName} (${rmEmailClean}).`
+      : `Added birthday reminder to your Google Calendar.`,
+  };
+}
+
 

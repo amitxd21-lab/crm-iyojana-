@@ -249,6 +249,18 @@ export function ClientCommsAndCalendarPanel({ client, isReviewer }: Props) {
       const startISO = `${calDate}T${calStartTime}:00+05:30`;
       const endHour = String((Number(calStartTime.slice(0, 2)) + 1) % 24).padStart(2, '0');
       const endISO = `${calDate}T${endHour}:${calStartTime.slice(3, 5)}:00+05:30`;
+      const rmEmp = state.employees.find((e) => e.id === client.assignments.primaryRmId);
+      const rmEmail = (
+        state.googleAccounts?.find((a) => a.employeeId === client.assignments.primaryRmId)?.registeredEmail ||
+        rmEmp?.email ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      const shouldInviteRm =
+        calKind === 'birthday' &&
+        Boolean(rmEmail && rmEmail.includes('@') && rmEmail !== googleSession.googleEmail.trim().toLowerCase());
+
       const bdayPayload =
         calKind === 'birthday'
           ? buildBirthdayEventParams({
@@ -257,6 +269,8 @@ export function ClientCommsAndCalendarPanel({ client, isReviewer }: Props) {
               clientMobile: client.mobile,
               dob: `2000-${calDate.slice(5, 10)}`,
               year: calDate.slice(0, 4),
+              recordLabel: 'Client',
+              rmName: rmEmp?.name,
             })
           : null;
       const created = await createGoogleCalendarEvent({
@@ -269,6 +283,8 @@ export function ClientCommsAndCalendarPanel({ client, isReviewer }: Props) {
         startDate: calKind === 'birthday' ? calDate : undefined,
         startDateTime: calKind === 'birthday' ? undefined : startISO,
         endDateTime: calKind === 'birthday' ? undefined : endISO,
+        attendeeEmails: shouldInviteRm ? [rmEmail] : undefined,
+        sendUpdates: shouldInviteRm ? 'all' : undefined,
         recurrence: bdayPayload?.recurrence,
         reminderOverrides: bdayPayload?.reminderOverrides,
         reminderMinutesBefore: calKind === 'birthday' ? undefined : 30,

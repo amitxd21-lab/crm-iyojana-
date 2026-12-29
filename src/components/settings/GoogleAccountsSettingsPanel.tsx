@@ -25,18 +25,16 @@ import {
 } from '@/src/components/ui/primitives';
 import { formatDateTimeIN } from '@/src/lib/formatters';
 import {
-  buildBirthdayEventParams,
   clearGoogleSessionForEmployee,
   connectEmployeeGoogleAccount,
-  createGoogleCalendarEvent,
   getGoogleSessionForEmployee,
   GOOGLE_CALENDAR_OPEN_URL,
   GOOGLE_MAIL_OPEN_URL,
   isGoogleSessionExpired,
   isGoogleWorkspaceConfigAvailable,
+  syncRecordBirthdayToRmCalendar,
 } from '@/src/lib/googleWorkspace';
 import { getTodayISO_IST } from '@/src/lib/formatters';
-import type { GoogleEventLink } from '@/src/types/crm';
 
 function statusTone(status: GoogleServiceStatus): 'green' | 'amber' | 'red' | 'neutral' {
   switch (status) {
@@ -200,70 +198,87 @@ export function GoogleAccountsSettingsPanel() {
       a.calendarStatus === 'Synchronisation Error'
   ).length;
 
-  const handleSyncMyClientBirthdays = async () => {
+  const handleSyncBirthdays = async (allTeamRms: boolean) => {
     const sess = getGoogleSessionForEmployee(activeActor.employeeId);
     if (!sess || isGoogleSessionExpired(sess) || !sess.calendarGranted) {
       toast.info('Please sign in with Google Calendar first using your own row below.');
       return;
     }
-    const myClientsWithDob = state.clients.filter(
+    const targetClients = state.clients.filter(
       (c) =>
         !c.isArchived &&
-        c.relationshipManagerId === activeActor.employeeId &&
-        Boolean(c.dob && /^\d{4}-\d{2}-\d{2}$/.test(c.dob))
+        Boolean(c.dob && /^\d{4}-\d{2}-\d{2}$/.test(c.dob)) &&
+        (allTeamRms || c.relationshipManagerId === activeActor.employeeId)
     );
-    if (myClientsWithDob.length === 0) {
-      toast.info('No active clients with a saved Date of Birth are assigned to you yet.');
+    const targetLeads = state.leads.filter(
+      (l) =>
+        !l.isArchived &&
+        !l.convertedClientId &&
+        l.closureOutcome !== 'Converted' &&
+        Boolean(l.dob && /^\d{4}-\d{2}-\d{2}$/.test(l.dob)) &&
+        (allTeamRms || l.leadOwnerId === activeActor.employeeId)
+    );
+
+    const totalRecords = targetClients.length + targetLeads.length;
+    if (totalRecords === 0) {
+      toast.info(
+        allTeamRms
+          ? 'No active clients or leads with a saved Date of Birth found yet.'
+          : 'No active clients or leads with a saved Date of Birth are assigned to you yet.'
+      );
       return;
     }
+
     setSyncingBirthdays(true);
     try {
-      const linksRes = await authorizedFetch('/api/google-event-links');
-      const existingLinks = linksRes.ok
-        ? (((await linksRes.json()) as { links?: GoogleEventLink[] }).links || [])
-        : [];
-      const existingKeys = new Set(existingLinks.filter((l) => l.status === 'active').map((l) => l.dedupeKey));
       const currentYear = getTodayISO_IST().slice(0, 4);
+      let createdCount = 0;
+      let updatedCount = 0;
 
-      let added = 0;
-      let skipped = 0;
-      for (const client of myClientsWithDob) {
-        const dedupeKey = `gcal-bday-${activeActor.employeeId}-${client.id}-${currentYear}`;
-        if (existingKeys.has(dedupeKey)) {
-          skipped += 1;
-          continue;
-        }
-        const ev = buildBirthdayEventParams({
-          clientId: client.id,
-          clientName: client.fullName,
-          clientMobile: client.mobile,
+      const lookupRm = (empId: string) => {
+        const emp = state.employees.find((e) => e.id === empId);
+        const mapped = accounts.find((a) => a.employeeId === empId)?.registeredEmail;
+        return { name: emp?.name || empId, email: mapped || emp?.email };
+      };
+
+      for (const client of targetClients) {
+        const rm = lookupRm(client.assignments.primaryRmId || client.relationshipManagerId);
+        const res = await syncRecordBirthdayToRmCalendar({
+          activeEmployeeId: activeActor.employeeId,
+          recordType: 'Client',
+          recordId: client.id,
+          recordName: client.fullName,
+          recordMobile: client.mobile,
           dob: client.dob,
+          assignedRmName: rm.name,
+          assignedRmEmail: rm.email,
           year: currentYear,
+          authorizedFetch,
         });
-        if (!ev) {
-          skipped += 1;
-          continue;
-        }
-        const created = await createGoogleCalendarEvent({
-          accessToken: sess.accessToken,
-          ...ev,
-        });
-        await authorizedFetch('/api/google-event-links', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            dedupeKey,
-            googleEventId: created.id,
-            clientId: client.id,
-            eventKind: 'birthday',
-            occurrenceDate: ev.startDate,
-            summary: ev.summary,
-          }),
-        });
-        added += 1;
+        if (res.status === 'created') createdCount += 1;
+        if (res.status === 'updated') updatedCount += 1;
       }
+
+      for (const lead of targetLeads) {
+        const rm = lookupRm(lead.leadOwnerId);
+        const res = await syncRecordBirthdayToRmCalendar({
+          activeEmployeeId: activeActor.employeeId,
+          recordType: 'Lead',
+          recordId: lead.id,
+          recordName: lead.fullName,
+          recordMobile: lead.mobile,
+          dob: lead.dob,
+          assignedRmName: rm.name,
+          assignedRmEmail: rm.email,
+          year: currentYear,
+          authorizedFetch,
+        });
+        if (res.status === 'created') createdCount += 1;
+        if (res.status === 'updated') updatedCount += 1;
+      }
+
       toast.success(
-        `Synced ${added} yearly client birthday reminder(s) with Email + Popup alerts${skipped > 0 ? ` (${skipped} already added)` : ''}.`
+        `Synced ${createdCount} new and updated ${updatedCount} birthday reminder(s) (${targetClients.length} client(s), ${targetLeads.length} lead(s)).`
       );
       await loadAccounts();
     } catch (err) {
@@ -304,13 +319,25 @@ export function GoogleAccountsSettingsPanel() {
           <Button
             variant="accent"
             size="sm"
-            onClick={handleSyncMyClientBirthdays}
+            onClick={() => void handleSyncBirthdays(false)}
             disabled={syncingBirthdays}
-            title="Adds your assigned clients' birthdays as yearly Google Calendar events with Email & Popup reminders"
+            title="Adds your assigned clients' and leads' birthdays as yearly Google Calendar events with Email & Popup reminders"
           >
             <Calendar className="w-3.5 h-3.5" />
             {syncingBirthdays ? 'Syncing Birthdays...' : 'Sync My Birthdays'}
           </Button>
+          {isAdmin && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSyncBirthdays(true)}
+              disabled={syncingBirthdays}
+              title="Creates or updates yearly birthday alerts for all active clients and leads and invites each record's assigned RM email"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              Send to All RMs
+            </Button>
+          )}
           <a
             href={GOOGLE_CALENDAR_OPEN_URL}
             target="_blank"
@@ -522,7 +549,7 @@ export function GoogleAccountsSettingsPanel() {
             <span>How RM Birthday Email Alerts Work</span>
           </div>
           <p className="text-slate-500 mt-1">
-            Click <strong>Sync My Birthdays</strong> after signing in with Google. Each client assigned to you is added as a <strong>yearly recurring event</strong> with <strong>Email + Popup reminders</strong>—so Google automatically emails and notifies you every year, even when the CRM is closed.
+            Click <strong>Sync My Birthdays</strong> to add your assigned <strong>clients and leads</strong> as yearly Google Calendar events with Email + Popup alerts. Admins can click <strong>Send to All RMs</strong> to invite each record&apos;s assigned RM directly—and changing an RM on a Client or Lead updates the birthday invite automatically.
           </p>
         </div>
       </div>

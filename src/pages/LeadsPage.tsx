@@ -27,6 +27,7 @@ import {
   ChevronDown,
   ChevronUp,
   Upload,
+  UserCog,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCRM } from '@/src/context/CRMContext';
@@ -75,6 +76,7 @@ import {
 } from '@/src/lib/leadWorkflow';
 import { LeadChecklistsPanel } from '@/src/components/leads/LeadChecklistsPanel';
 import { ExcelImportModal } from '@/src/components/import/ExcelImportModal';
+import { syncRecordBirthdayToRmCalendar } from '@/src/lib/googleWorkspace';
 import { cn } from '@/src/lib/utils';
 
 const SEGMENTS: Segment[] = ['HNI', 'Ultra HNI', 'Retail'];
@@ -129,6 +131,7 @@ export default function LeadsPage() {
     addLeadActivity,
     findMatchingClientForLead,
     convertLeadToClient,
+    authorizedFetch,
   } = useCRM();
   const isReviewer = activeActor.accessRole === 'Reviewer';
   const navigate = useNavigate();
@@ -959,17 +962,65 @@ export default function LeadsPage() {
           setFormOpen(false);
           setSelectedLeadId(existingId);
         }}
-        onSave={(data) => {
+        onSave={async (data) => {
           try {
+            let savedId = '';
+            let savedName = data.fullName;
+            let savedMobile = data.mobile;
+            let savedDob = data.dob;
+            let savedOwnerId = data.leadOwnerId;
             if (editingLead) {
-              updateLead({ ...editingLead, ...data }, 'Lead details updated.');
-              toast.success(`Updated lead ${editingLead.fullName}.`);
+              updateLead(
+                { ...editingLead, ...data, assignedEmployeeId: data.leadOwnerId },
+                data.leadOwnerId !== editingLead.leadOwnerId
+                  ? `Lead RM changed from ${getEmployeeName(editingLead.leadOwnerId)} to ${getEmployeeName(data.leadOwnerId)}.`
+                  : 'Lead details updated.'
+              );
+              savedId = editingLead.id;
+              savedName = data.fullName || editingLead.fullName;
+              savedMobile = data.mobile || editingLead.mobile;
+              savedDob = data.dob;
+              savedOwnerId = data.leadOwnerId;
+              toast.success(`Updated lead ${savedName}.`);
             } else {
-              const created = addLead(data);
+              const created = addLead({ ...data, assignedEmployeeId: data.leadOwnerId });
+              savedId = created.id;
+              savedName = created.fullName;
+              savedMobile = created.mobile;
+              savedDob = created.dob;
+              savedOwnerId = created.leadOwnerId;
               toast.success(`Added new lead ${created.id} — ${created.fullName}.`);
               setSelectedLeadId(created.id);
             }
             setFormOpen(false);
+            // If Date of Birth is provided and Google Calendar is connected, push/update RM birthday reminder
+            if (savedDob && /^\d{4}-\d{2}-\d{2}$/.test(savedDob)) {
+              const rm = state.employees.find((e) => e.id === savedOwnerId);
+              const rmEmail =
+                state.googleAccounts?.find((a) => a.employeeId === savedOwnerId)?.registeredEmail ||
+                rm?.email;
+              try {
+                const syncRes = await syncRecordBirthdayToRmCalendar({
+                  activeEmployeeId: activeActor.employeeId,
+                  recordType: 'Lead',
+                  recordId: savedId,
+                  recordName: savedName,
+                  recordMobile: savedMobile,
+                  dob: savedDob,
+                  assignedRmName: rm?.name || savedOwnerId,
+                  assignedRmEmail: rmEmail,
+                  year: today.slice(0, 4),
+                  authorizedFetch,
+                });
+                if (syncRes.status === 'created' || syncRes.status === 'updated') {
+                  toast.success(syncRes.message);
+                }
+              } catch (syncErr) {
+                if (syncErr instanceof Error && syncErr.message === 'GOOGLE_TOKEN_EXPIRED') {
+                  toast.info('Lead saved. Reconnect Google Calendar in Masters & Settings to push the birthday alert.');
+                }
+              }
+            }
           } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Unable to save lead.');
           }
@@ -1076,7 +1127,7 @@ function LeadDetailModal({
   onAddActivity: (leadId: string, act: Omit<Lead['activities'][0], 'id'>) => void;
   onNavigateClient: (clientId: string) => void;
 }) {
-  const { state, activeActor, sortedPendingTasks, getEmployeeName, addTask, updateTask } = useCRM();
+  const { state, activeActor, sortedPendingTasks, getEmployeeName, addTask, updateTask, authorizedFetch } = useCRM();
   const isReviewer = activeActor.accessRole === 'Reviewer';
   const isConverted = lead.closureOutcome === 'Converted' || Boolean(lead.convertedClientId);
   const [activityNote, setActivityNote] = useState('');
@@ -1091,6 +1142,11 @@ function LeadDetailModal({
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [quickTaskPriority, setQuickTaskPriority] = useState<Priority>(lead.priority);
   const [quickTaskDate, setQuickTaskDate] = useState(lead.nextFollowUpDate || today);
+  const [changeRmOpen, setChangeRmOpen] = useState(false);
+  const [nextRmId, setNextRmId] = useState(lead.leadOwnerId);
+  const [rmDobInput, setRmDobInput] = useState(lead.dob || '');
+  const [syncBdayOnRmChange, setSyncBdayOnRmChange] = useState(true);
+  const [savingRm, setSavingRm] = useState(false);
 
   const linkedGoals = state.goals.filter(
     (g) => g.linkedType === 'Lead' && g.linkedId === lead.id
@@ -1257,8 +1313,24 @@ function LeadDetailModal({
       footer={
         <div className="flex items-center justify-between w-full gap-2 flex-wrap">
           <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-            <span>
-              Owner: <strong className="text-[#14243A] dark:text-white">{getEmployeeName(lead.leadOwnerId)}</strong> · Next follow-up:{' '}
+            <span className="inline-flex items-center gap-1.5 flex-wrap">
+              RM: <strong className="text-[#14243A] dark:text-white">{getEmployeeName(lead.leadOwnerId)}</strong>
+              {!isReviewer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNextRmId(lead.leadOwnerId || state.employees[0]?.id || 'EMP-03');
+                    setRmDobInput(lead.dob || '');
+                    setSyncBdayOnRmChange(true);
+                    setChangeRmOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-medium text-[#12A89D] hover:bg-[#12A89D]/10 cursor-pointer"
+                >
+                  <UserCog className="w-3 h-3" />
+                  Change RM
+                </button>
+              )}
+              {' · '}Next follow-up:{' '}
               <span className="font-mono-num">{lead.nextFollowUpDate ? formatDateIN(lead.nextFollowUpDate) : '—'}</span>
             </span>
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono-num">
@@ -1329,6 +1401,120 @@ function LeadDetailModal({
                 Reopen Lead
               </Button>
             )}
+            <ModalDialog
+              open={changeRmOpen}
+              onOpenChange={setChangeRmOpen}
+              title="Change Lead Assigned RM"
+              maxWidth="max-w-md"
+              footer={
+                <>
+                  <Button variant="outline" size="sm" disabled={savingRm} onClick={() => setChangeRmOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    disabled={savingRm || !nextRmId}
+                    onClick={async () => {
+                      if (!nextRmId) return;
+                      setSavingRm(true);
+                      try {
+                        const oldName = getEmployeeName(lead.leadOwnerId);
+                        const newRm = state.employees.find((e) => e.id === nextRmId);
+                        const newRmName = newRm?.name || nextRmId;
+                        const newRmEmail =
+                          state.googleAccounts?.find((a) => a.employeeId === nextRmId)?.registeredEmail ||
+                          newRm?.email;
+                        const cleanedDob = rmDobInput.trim() || undefined;
+                        onUpdateLead(
+                          {
+                            ...lead,
+                            leadOwnerId: nextRmId,
+                            assignedEmployeeId: nextRmId,
+                            dob: cleanedDob,
+                          },
+                          `Assigned RM changed from ${oldName} to ${newRmName}.`,
+                          true
+                        );
+                        if (syncBdayOnRmChange && cleanedDob && /^\d{4}-\d{2}-\d{2}$/.test(cleanedDob)) {
+                          const syncRes = await syncRecordBirthdayToRmCalendar({
+                            activeEmployeeId: activeActor.employeeId,
+                            recordType: 'Lead',
+                            recordId: lead.id,
+                            recordName: lead.fullName,
+                            recordMobile: lead.mobile,
+                            dob: cleanedDob,
+                            assignedRmName: newRmName,
+                            assignedRmEmail: newRmEmail,
+                            year: today.slice(0, 4),
+                            authorizedFetch,
+                          });
+                          if (syncRes.status === 'created' || syncRes.status === 'updated') {
+                            toast.success(`Lead RM changed to ${newRmName}. ${syncRes.message}`);
+                          } else if (syncRes.status === 'not_connected') {
+                            toast.success(
+                              `Lead RM changed to ${newRmName}. Connect Google Calendar in Masters & Settings to push the birthday alert.`
+                            );
+                          } else {
+                            toast.success(`Lead RM changed to ${newRmName}.`);
+                          }
+                        } else {
+                          toast.success(`Lead RM changed to ${newRmName}.`);
+                        }
+                        setChangeRmOpen(false);
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error
+                            ? err.message === 'GOOGLE_TOKEN_EXPIRED'
+                              ? 'Lead RM updated, but Google Calendar session expired. Reconnect in Masters & Settings.'
+                              : `Lead RM updated, but birthday alert sync failed: ${err.message}`
+                            : 'Failed to update birthday alert.'
+                        );
+                        setChangeRmOpen(false);
+                      } finally {
+                        setSavingRm(false);
+                      }
+                    }}
+                  >
+                    {savingRm ? 'Updating...' : 'Save RM & Update Alert'}
+                  </Button>
+                </>
+              }
+            >
+              <div className="space-y-3 text-xs">
+                <div>
+                  <FieldLabel required>Select New Lead RM</FieldLabel>
+                  <NativeSelect value={nextRmId} onChange={(e) => setNextRmId(e.target.value)}>
+                    {state.employees
+                      .filter((e) => e.isActive !== false)
+                      .map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.name} ({emp.email})
+                        </option>
+                      ))}
+                  </NativeSelect>
+                </div>
+                <div>
+                  <FieldLabel>Date of Birth (for Google Calendar Birthday Alert)</FieldLabel>
+                  <Input
+                    type="date"
+                    value={rmDobInput}
+                    onChange={(e) => setRmDobInput(e.target.value)}
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer bg-slate-50 dark:bg-[#0F1929] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5">
+                  <input
+                    type="checkbox"
+                    checked={syncBdayOnRmChange}
+                    onChange={(e) => setSyncBdayOnRmChange(e.target.checked)}
+                    className="mt-0.5 accent-[#12A89D]"
+                  />
+                  <span>
+                    Send/update yearly Google Calendar birthday alert so the new RM gets the reminder.
+                  </span>
+                </label>
+              </div>
+            </ModalDialog>
             {lead.convertedClientId ? (
               <Button
                 variant="primary"
@@ -2175,10 +2361,10 @@ function LeadFormModal({
             </NativeSelect>
           </div>
           <div>
-            <FieldLabel>Lead Owner</FieldLabel>
+            <FieldLabel>Assigned RM (Lead Owner)</FieldLabel>
             <NativeSelect value={leadOwnerId} onChange={(e) => setLeadOwnerId(e.target.value)}>
               {state.employees.map((e) => (
-                <option key={e.id} value={e.id}>{e.name}</option>
+                <option key={e.id} value={e.id}>{e.name} ({e.email})</option>
               ))}
             </NativeSelect>
           </div>
@@ -2274,6 +2460,10 @@ function LeadFormModal({
           <div>
             <FieldLabel>City</FieldLabel>
             <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai / Pune / Thane" />
+          </div>
+          <div>
+            <FieldLabel>Date of Birth (RM Birthday Alert)</FieldLabel>
+            <Input type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
           </div>
           <div className="sm:col-span-2">
             <FieldLabel>What Client Needs / Advisory Goal</FieldLabel>

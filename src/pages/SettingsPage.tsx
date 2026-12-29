@@ -30,6 +30,7 @@ import {
 } from '@/src/components/ui/primitives';
 import { ExcelImportModal } from '@/src/components/import/ExcelImportModal';
 import { GoogleAccountsSettingsPanel } from '@/src/components/settings/GoogleAccountsSettingsPanel';
+import { CloudBackupCard } from '@/src/components/settings/CloudBackupCard';
 import { GoogleAgendaWidget } from '@/src/components/google/GoogleAgendaWidget';
 import { formatDateTimeIN, formatINRCompact, getTodayISO_IST } from '@/src/lib/formatters';
 import { downloadTeamWorkflowGuidePdf } from '@/src/lib/teamGuidePdf';
@@ -799,6 +800,9 @@ export default function SettingsPage() {
           </div>
         )}
       </Card>
+
+      {/* Free Cloud Backup & Restore (Firebase Firestore) */}
+      <CloudBackupCard />
 
       {/* Schema Version, JSON Backup/Restore & Theme/Reset Controls */}
       <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

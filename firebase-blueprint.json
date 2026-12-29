@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "CrmBackup": {
+      "title": "CrmBackup",
+      "description": "Metadata header for a point-in-time iYojana CRM cloud backup stored in Firestore. Actual CRM records are stored as native Maps/Lists inside the chunks subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the team member who created the backup.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the team member who created the backup.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "label": {
+          "type": "string",
+          "description": "Short human-readable backup label shown in the Settings restore list.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note describing why this backup was taken.",
+          "maxLength": 400
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "CRM schema version matching state.schemaVersion."
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the cloud backup.",
+          "enum": ["uploading", "ready", "archived"]
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Total number of chunk documents committed under the chunks subcollection."
+        },
+        "clientCount": {
+          "type": "integer",
+          "description": "Number of client records included in this snapshot."
+        },
+        "leadCount": {
+          "type": "integer",
+          "description": "Number of lead records included in this snapshot."
+        },
+        "investmentCount": {
+          "type": "integer",
+          "description": "Number of investment records included in this snapshot."
+        },
+        "productCount": {
+          "type": "integer",
+          "description": "Number of product master records included in this snapshot."
+        },
+        "partnerCount": {
+          "type": "integer",
+          "description": "Number of partner records included in this snapshot."
+        },
+        "approxBytes": {
+          "type": "integer",
+          "description": "Approximate UTF-8 serialized size of the backup snapshot in bytes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the backup was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the backup was last updated."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "ownerEmail",
+        "label",
+        "note",
+        "schemaVersion",
+        "status",
+        "chunkCount",
+        "clientCount",
+        "leadCount",
+        "investmentCount",
+        "productCount",
+        "partnerCount",
+        "approxBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CrmBackupChunk": {
+      "title": "CrmBackupChunk",
+      "description": "Immutable chunk document storing a bounded slice of native Map/List CRM records for one section of a parent CrmBackup.",
+      "type": "object",
+      "properties": {
+        "backupId": {
+          "type": "string",
+          "description": "Parent CrmBackup document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent backup creator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "section": {
+          "type": "string",
+          "description": "CRMState collection key stored in this chunk (e.g., clients, leads, settings).",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based index of this chunk within its section."
+        },
+        "records": {
+          "type": "array",
+          "description": "Native list of sanitized CRM record maps (max 150 items per chunk)."
+        },
+        "payloadMap": {
+          "type": "object",
+          "description": "Native map used for singleton CRM sections such as settings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chunk was written."
+        }
+      },
+      "required": [
+        "backupId",
+        "ownerUid",
+        "section",
+        "chunkIndex",
+        "records",
+        "payloadMap",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/crmBackups/{backupId}": {
+      "schema": {
+        "$ref": "#/entities/CrmBackup"
+      },
+      "description": "Point-in-time iYojana CRM cloud backup headers readable by verified office team members and managed by the backup owner or admins."
+    },
+    "/crmBackups/{backupId}/chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/CrmBackupChunk"
+      },
+      "description": "Immutable chunked native Map/List snapshots belonging to a parent CrmBackup document."
+    }
+  }
+}

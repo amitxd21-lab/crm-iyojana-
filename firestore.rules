@@ -1,0 +1,317 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 200;
+    }
+
+    function currentEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Verified office admins (includes provisioned AI Studio owner account)
+    function isAdmin() {
+      return hasVerifiedEmail()
+        && currentEmail() in [
+          'amitxd21@gmail.com',
+          'amitadkhar123@gmail.com',
+          'supriyaa@iyojana.com'
+        ];
+    }
+
+    // Verified iYojana office team accounts
+    function isVerifiedTeamMember() {
+      return hasVerifiedEmail()
+        && currentEmail() in [
+          'amitxd21@gmail.com',
+          'amitadkhar123@gmail.com',
+          'supriyaa@iyojana.com',
+          'adityahirve95@gmail.com',
+          'naikdevashree22@gmail.com'
+        ];
+    }
+
+    // --- Validation Blueprints (called on BOTH create and update) ---
+    function isValidBackup(data) {
+      return data is map
+        && data.keys().hasAll([
+          'ownerUid',
+          'ownerEmail',
+          'label',
+          'note',
+          'schemaVersion',
+          'status',
+          'chunkCount',
+          'clientCount',
+          'leadCount',
+          'investmentCount',
+          'productCount',
+          'partnerCount',
+          'approxBytes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'ownerEmail',
+          'label',
+          'note',
+          'schemaVersion',
+          'status',
+          'chunkCount',
+          'clientCount',
+          'leadCount',
+          'investmentCount',
+          'productCount',
+          'partnerCount',
+          'approxBytes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerEmail is string
+        && data.ownerEmail.size() >= 3
+        && data.ownerEmail.size() <= 200
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 100
+        && data.note is string
+        && data.note.size() <= 400
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 1000
+        && data.status is string
+        && data.status in ['uploading', 'ready', 'archived']
+        && data.chunkCount is int
+        && data.chunkCount >= 0
+        && data.chunkCount <= 500
+        && data.clientCount is int
+        && data.clientCount >= 0
+        && data.clientCount <= 100000
+        && data.leadCount is int
+        && data.leadCount >= 0
+        && data.leadCount <= 100000
+        && data.investmentCount is int
+        && data.investmentCount >= 0
+        && data.investmentCount <= 250000
+        && data.productCount is int
+        && data.productCount >= 0
+        && data.productCount <= 10000
+        && data.partnerCount is int
+        && data.partnerCount >= 0
+        && data.partnerCount <= 10000
+        && data.approxBytes is int
+        && data.approxBytes >= 0
+        && data.approxBytes <= 50000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupChunk(data, backupId) {
+      return data is map
+        && data.keys().hasAll([
+          'backupId',
+          'ownerUid',
+          'section',
+          'chunkIndex',
+          'records',
+          'payloadMap',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'backupId',
+          'ownerUid',
+          'section',
+          'chunkIndex',
+          'records',
+          'payloadMap',
+          'createdAt'
+        ])
+        && data.backupId is string
+        && data.backupId == backupId
+        && isValidId(data.backupId)
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.section is string
+        && data.section.size() >= 1
+        && data.section.size() <= 64
+        && data.section.matches('^[a-zA-Z0-9_]+$')
+        && data.chunkIndex is int
+        && data.chunkIndex >= 0
+        && data.chunkIndex <= 500
+        && data.records is list
+        && data.records.size() <= 150
+        && (data.records.size() == 0 || data.records[0] is map)
+        && data.payloadMap is map
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function parentBackupPath(backupId) {
+      return /databases/$(database)/documents/crmBackups/$(backupId);
+    }
+
+    // --- /crmBackups/{backupId} ---
+    match /crmBackups/{backupId} {
+      // Single-document read strictly restricted to verified team members (owner, admin, or ready backup)
+      allow get: if isVerifiedTeamMember()
+        && isValidId(backupId)
+        && (
+          isAdmin()
+          || existing().ownerUid == request.auth.uid
+          || existing().status == 'ready'
+        );
+
+      // Secure list query: evaluates resource.data directly (never trusts client filters alone)
+      allow list: if isVerifiedTeamMember()
+        && (
+          isAdmin()
+          || existing().ownerUid == request.auth.uid
+          || existing().status == 'ready'
+        );
+
+      // Create: must start in 'uploading' state with verified identity and server timestamps
+      allow create: if isVerifiedTeamMember()
+        && isValidId(backupId)
+        && isValidBackup(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().status == 'uploading'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update wrapped by isValidBackup(incoming()) with immutable identity/createdAt
+      allow update: if isVerifiedTeamMember()
+        && isValidId(backupId)
+        && isValidBackup(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner finalizes uploading backup -> ready
+          (
+            existing().status == 'uploading'
+            && existing().ownerUid == request.auth.uid
+            && incoming().status == 'ready'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'chunkCount',
+              'approxBytes',
+              'updatedAt'
+            ])
+          )
+          // Action 2: Owner or Admin edits label/note while not archived
+          || (
+            existing().status != 'archived'
+            && (existing().ownerUid == request.auth.uid || isAdmin())
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'label',
+              'note',
+              'updatedAt'
+            ])
+          )
+          // Action 3: Owner or Admin archives a non-archived backup (terminal state)
+          || (
+            existing().status != 'archived'
+            && (existing().ownerUid == request.auth.uid || isAdmin())
+            && incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+          // Action 4: Admin override (allows correcting archived status or metadata)
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'label',
+              'note',
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+
+      // Delete: owner or admin only
+      allow delete: if isVerifiedTeamMember()
+        && isValidId(backupId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // --- /crmBackups/{backupId}/chunks/{chunkId} ---
+      match /chunks/{chunkId} {
+        // Master Gate: verify parent backup exists and caller is permitted to read it
+        allow get: if isVerifiedTeamMember()
+          && isValidId(backupId)
+          && isValidId(chunkId)
+          && exists(parentBackupPath(backupId))
+          && (
+            isAdmin()
+            || existing().ownerUid == request.auth.uid
+            || get(parentBackupPath(backupId)).data.status == 'ready'
+          );
+
+        allow list: if isVerifiedTeamMember()
+          && exists(parentBackupPath(backupId))
+          && (
+            isAdmin()
+            || existing().ownerUid == request.auth.uid
+            || get(parentBackupPath(backupId)).data.status == 'ready'
+          );
+
+        // Master Gate: parent backup must exist, be owned by caller, and still be 'uploading'
+        allow create: if isVerifiedTeamMember()
+          && isValidId(backupId)
+          && isValidId(chunkId)
+          && isValidBackupChunk(incoming(), backupId)
+          && exists(parentBackupPath(backupId))
+          && get(parentBackupPath(backupId)).data.ownerUid == request.auth.uid
+          && get(parentBackupPath(backupId)).data.status == 'uploading';
+
+        // Chunks are strictly immutable
+        allow update: if false;
+
+        // Delete: chunk owner or admin only
+        allow delete: if isVerifiedTeamMember()
+          && isValidId(backupId)
+          && isValidId(chunkId)
+          && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

@@ -15,7 +15,7 @@ This README is written as a complete onboarding & handover guide for any develop
 | **Database** | Built-in **SQLite** via `node:sqlite` (`DatabaseSync`), stored locally at **`data/iyojana_crm.db`** (52 tables, WAL mode) |
 | **Documents & Imports** | `xlsx` (Excel/CSV import & export), `pdfjs-dist` (text-based PDF import for Clients & Leads), `jspdf` + `jspdf-autotable` (PDF proposals & reports), `tesseract.js` (visiting card OCR) |
 | **Auth & Security** | Common team login (`scrypt` salted hash + HMAC-signed Bearer session token kept in memory), RBAC (`Admin` / `Manager` / `Advisor` / `Reviewer`), optional AES-256-GCM field encryption (`INSURANCE_VAULT_KEY`) |
-| **Google Workspace** | Firebase Auth client-side sign-in (`firebase-applet-config.json`) strictly for **Gmail** & **Google Calendar** (yearly recurring birthday reminders with Email + Popup alerts; **Firestore is NOT used**) |
+| **Google Workspace & Cloud Backup** | Firebase Auth client-side sign-in (`firebase-applet-config.json`) for **Gmail**, **Google Calendar** (yearly recurring birthday reminders with Email + Popup alerts), and **Firebase Firestore Cloud Backup & Restore** (optional chunked snapshots in `/crmBackups/{backupId}/chunks/{chunkId}`, alongside local SQLite + JSON Backup/Restore) |
 | **Optional AI** | `@google/genai` via server-side `GEMINI_API_KEY` (core CRM works deterministically without it) |
 
 ---
@@ -24,7 +24,9 @@ This README is written as a complete onboarding & handover guide for any develop
 
 ```text
 ├── server.ts                         # Express entry point (port 3000, Vite dev / static prod)
-├── firebase-applet-config.json       # Firebase Auth web config (Google Workspace sign-in only)
+├── firebase-applet-config.json       # Firebase web config (Google sign-in & Firestore Cloud Backup)
+├── firebase-blueprint.json           # Firestore schema blueprint (CrmBackup & CrmBackupChunk)
+├── firestore.rules                   # Deployed Firestore security rules (team-only cloud backups)
 ├── .env.example                      # Safe template of all supported env vars (no secrets)
 ├── data/
 │   └── iyojana_crm.db                # Local SQLite database (gitignored — do NOT commit real client data)
@@ -104,14 +106,17 @@ This README is written as a complete onboarding & handover guide for any develop
 
 ## 5. Database, Backups & Republishing (IMPORTANT)
 
-- All live data is stored locally in **`data/iyojana_crm.db`** (52 tables, SQLite WAL mode).
-- **No external cloud database is connected yet** (Firebase is only used for Google Sign-In).
+- All live working data is stored locally in **`data/iyojana_crm.db`** (52 tables, SQLite WAL mode).
+- **Free Cloud Backup & Restore (Firebase Firestore)** is now connected inside **Masters & Settings**:
+  - Sign in with a verified iYojana office Google account (`amitxd21@gmail.com`, `amitadkhar123@gmail.com`, `supriyaa@iyojana.com`, `adityahirve95@gmail.com`, or `naikdevashree22@gmail.com`).
+  - Click **Save to Cloud Now** to store a chunked snapshot (`native Maps/Lists`, no JSON string blobs) in Firestore under `/crmBackups/{backupId}/chunks/{chunkId}`.
+  - Click **Restore** on any saved snapshot anytime (for example, after republishing or remixing the app).
+  - Existing **Backup JSON** / **Restore JSON** buttons remain available as an offline file backup option.
 - **What survives vs. what can reset:**
-  - Refreshing, closing the browser, or normal restarts on the same disk → **Data stays safe.**
-  - Republishing to a fresh cloud container or remixing to a new account → **Local `data/iyojana_crm.db` can disappear/reset.**
+  - Refreshing, closing the browser, or normal restarts on the same disk → **Local SQLite & Cloud Backups stay safe.**
+  - Republishing to a fresh cloud container or remixing to a new account → **Local `data/iyojana_crm.db` can reset, but Firebase Cloud Backups and downloaded JSON backups let you restore everything in one click.**
   - Running `npm run clean` → **Deletes `dist/`, `server.js`, and `data/`!** Never run this on a live database.
-- **Recommended handover habit:** Export **Clients** (Excel/CSV), **Leads** (CSV), **Investments** (CSV), and **Revenue/Reports** (CSV) weekly and before every republish.
-- **Recommended long-term upgrade:** Migrate `src/server/db.ts` from local SQLite to a hosted cloud database (**PostgreSQL / Cloud SQL** or **Firebase Firestore**) so data persists automatically across every redeploy.
+- **Recommended handover habit:** Click **Save to Cloud Now** (and optionally download **Backup JSON**) weekly and before every republish.
 
 ---
 
